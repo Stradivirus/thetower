@@ -3,7 +3,7 @@
  * 용도: 리포트 입력 모달 내 개별 입력 슬롯 카드 컴포넌트
  * 기능: 슬롯 번호/상태 배지, 초기화 버튼, 리포트 본문 textarea(저장 오버레이 및 안내 문구 포함), 개별 메모 input 렌더링
  */
-import { CheckCircle2, Trophy } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { T } from '../../../locales';
 
 export interface ReportSlot {
@@ -22,7 +22,6 @@ interface ReportSlotCardProps {
   loading: boolean;
   onActivate: (index: number) => void;
   onChange: (index: number, field: 'text' | 'notes', value: string) => void;
-  onToggleTournament: (index: number) => void;
   onReset: (index: number) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
   textareaRef: (el: HTMLTextAreaElement | null) => void;
@@ -38,7 +37,6 @@ export default function ReportSlotCard({
   loading,
   onActivate,
   onChange,
-  onToggleTournament,
   onReset,
   onKeyDown,
   textareaRef,
@@ -136,39 +134,18 @@ export default function ReportSlotCard({
         )}
       </div>
 
-      {/* 개별 notes 입력 + 토너먼트 체크 토글 */}
-      <div className={`flex items-center gap-1.5 ${isGridExpanded ? 'mt-2' : 'mt-2.5'}`}>
-        <button
-          type="button"
-          disabled={loading || isSaved}
-          onClick={(e) => {
-            e.stopPropagation();
-            onActivate(index);
-            onToggleTournament(index);
-          }}
-          title="토너먼트 기록으로 표시"
-          className={`shrink-0 flex items-center gap-1 ${isGridExpanded ? 'px-2 py-2' : 'px-2.5 py-2.5'} rounded-lg border text-xs font-bold transition-all disabled:opacity-60 ${
-            slot.isTournament
-              ? 'bg-amber-500/20 text-amber-300 border-amber-500/60 shadow-sm shadow-amber-500/10'
-              : 'bg-slate-950 text-slate-500 border-slate-700 hover:text-amber-300 hover:border-amber-500/40'
-          }`}
-        >
-          <Trophy size={13} className={slot.isTournament ? 'text-amber-400' : 'text-slate-500'} />
-          <span>{Text.BTN_TOURNAMENT}</span>
-        </button>
-
-        <input
-          ref={notesInputRef}
-          type="text"
-          value={slot.notes}
-          disabled={loading || isSaved}
-          onFocus={() => onActivate(index)}
-          onChange={(e) => onChange(index, 'notes', e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={Text.NOTE_PLACEHOLDER}
-          className={`flex-1 min-w-0 ${isGridExpanded ? 'p-2' : 'p-2.5'} bg-slate-950 border border-slate-700 rounded-lg text-slate-300 text-xs focus:outline-none focus:border-blue-500 disabled:opacity-60`}
-        />
-      </div>
+      {/* 개별 notes 입력 */}
+      <input
+        ref={notesInputRef}
+        type="text"
+        value={slot.notes}
+        disabled={loading || isSaved}
+        onFocus={() => onActivate(index)}
+        onChange={(e) => onChange(index, 'notes', e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder={Text.NOTE_PLACEHOLDER}
+        className={`w-full ${isGridExpanded ? 'mt-2 p-2' : 'mt-2.5 p-2.5'} bg-slate-950 border border-slate-700 rounded-lg text-slate-300 text-xs focus:outline-none focus:border-blue-500 disabled:opacity-60`}
+      />
     </div>
   );
 }

@@ -97,22 +97,6 @@ export default function ReportInputModal({ onClose }: Props) {
     );
   };
 
-  const toggleSlotTournament = (index: number) => {
-    setSlots((prev) =>
-      prev.map((slot, idx) => {
-        if (idx !== index) return slot;
-        const nextVal = !slot.isTournament;
-        let nextNotes = slot.notes;
-        if (nextVal && !slot.notes.trim()) {
-          nextNotes = Text.BTN_TOURNAMENT;
-        } else if (!nextVal && slot.notes.trim() === Text.BTN_TOURNAMENT) {
-          nextNotes = '';
-        }
-        return { ...slot, isTournament: nextVal, notes: nextNotes, saved: false };
-      })
-    );
-  };
-
   const resetSlot = (index: number) => {
     setSlots((prev) =>
       prev.map((slot, idx) =>
@@ -281,7 +265,6 @@ export default function ReportInputModal({ onClose }: Props) {
                 loading={loading}
                 onActivate={setActiveIndex}
                 onChange={updateSlot}
-                onToggleTournament={toggleSlotTournament}
                 onReset={resetSlot}
                 onKeyDown={handleKeyDown}
                 textareaRef={(el) => {
