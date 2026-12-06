@@ -51,16 +51,17 @@ export default function StonesPage({ token }: Props) {
     saveToServer
   } = useStonesData(token);
 
+  const UW_PLUS_REQUIRED_BASE = 9;
   const allWeaponKeys = Object.keys(baseStats);
   const unlockedBaseCount = Array.isArray(displayProgress['unlocked_weapons']) ? displayProgress['unlocked_weapons'].length : 0;
-  const isAllBaseUnlocked = unlockedBaseCount === allWeaponKeys.length;
+  const isPlusEligible = unlockedBaseCount >= UW_PLUS_REQUIRED_BASE;
 
   // 기본 무기가 9종 미만으로 초기화되면 UW+ Stats 탭에서 자동으로 Unlock 탭으로 전환
   useEffect(() => {
-    if (activeTab === 'plus' && !isAllBaseUnlocked) {
+    if (activeTab === 'plus' && !isPlusEligible) {
       setActiveTab('unlock');
     }
-  }, [activeTab, isAllBaseUnlocked]);
+  }, [activeTab, isPlusEligible]);
 
   /** 
    * [저장 및 요약] 변경 사항이 있으면 서버에 저장하고 요약 모달을 엽니다.
@@ -85,9 +86,9 @@ export default function StonesPage({ token }: Props) {
         planStepsCount={evaluatedItems.length}
         isPlanMode={isPlanMode}
         setIsPlanMode={setIsPlanMode}
-        isAllBaseUnlocked={isAllBaseUnlocked}
+        isAllBaseUnlocked={isPlusEligible}
         unlockedBaseCount={unlockedBaseCount}
-        totalWeaponsCount={allWeaponKeys.length}
+        totalWeaponsCount={Math.min(UW_PLUS_REQUIRED_BASE, allWeaponKeys.length)}
         isProgressChanged={isProgressChanged}
         isSaving={isSaving}
         onNavigateBack={() => navigate(-1)}

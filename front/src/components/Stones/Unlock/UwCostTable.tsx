@@ -11,6 +11,7 @@ interface Props {
   type: 'base' | 'plus';                                 // 해금 타입 (기본 무기 또는 UW+)
   costs: number[];                                       // 순서별 비용 배열
   unlockedCount: number;                                 // 현재까지 해금된 개수
+  maxUnlockable?: number;                                // 현재 조건에서 해금 가능한 최대 순서 (예: UW+는 보유 UW 개수까지)
   onRowClick: (type: 'base' | 'plus', count: number, totalCost: number) => void; // 행 클릭 핸들러
   onReset: (type: 'base' | 'plus') => void;              // 리셋 버튼 클릭 핸들러
   isLocked?: boolean;                                    // 잠금 여부
@@ -23,6 +24,7 @@ export default function UwCostTable({
   type, 
   costs, 
   unlockedCount, 
+  maxUnlockable = costs.length,
   onRowClick, 
   onReset,
   isLocked = false,
@@ -73,21 +75,26 @@ export default function UwCostTable({
             const batchItems = remainingData.slice(0, index + 1);
             const batchCost = batchItems.reduce((sum, i) => sum + i.cost, 0);
             const batchCount = batchItems.length;
-            const isNext = index === 0; // 바로 다음 해금 순서 여부
+            const isRowLocked = isLocked || item.level > maxUnlockable;
+            const isNext = index === 0 && !isRowLocked; // 바로 다음 해금 순서 여부
 
             return (
               <tr 
                 key={item.level} 
                 onClick={() => {
-                  if (!isLocked) onRowClick(type, batchCount, batchCost);
+                  if (!isRowLocked) onRowClick(type, batchCount, batchCost);
                 }} 
                 className={`transition-all border-b border-slate-800/50 ${
-                  isLocked ? 'cursor-default' : 'hover:bg-blue-500/10 cursor-pointer group'
+                  isRowLocked ? 'opacity-45 cursor-not-allowed' : 'hover:bg-blue-500/10 cursor-pointer group'
                 }`}
               >
                 <td className={styles.td}>
                   #{item.level}
-                  {isNext ? (
+                  {item.level > maxUnlockable ? (
+                    <span className="ml-2 inline-flex items-center gap-1 text-[10px] text-slate-500 font-medium">
+                      <Lock size={10} /> UW #{item.level} 필요
+                    </span>
+                  ) : isNext ? (
                     <span className="ml-2 text-[10px] text-blue-400 font-bold animate-pulse">Next</span>
                   ) : (
                     <span className="ml-2 text-[10px] text-slate-500 group-hover:text-blue-300 font-medium">(+{batchCount})</span>

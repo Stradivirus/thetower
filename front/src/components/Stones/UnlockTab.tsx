@@ -31,10 +31,12 @@ export default function UnlockTab({ progress, updateProgress, updateBatch }: Pro
     selected: string[];
   } | null>(null);
 
+  const UW_PLUS_REQUIRED_BASE = 9;
   const allWeaponKeys = Object.keys(baseStats);
   const unlockedBase: string[] = Array.isArray(progress['unlocked_weapons']) ? progress['unlocked_weapons'] : [];
   const unlockedPlus: string[] = Array.isArray(progress['unlocked_plus_weapons']) ? progress['unlocked_plus_weapons'] : [];
-  const isAllBaseUnlocked = unlockedBase.length === allWeaponKeys.length;
+  const isAllBaseUnlocked = unlockedBase.length >= allWeaponKeys.length;
+  const isPlusEligible = unlockedBase.length >= UW_PLUS_REQUIRED_BASE;
 
   /** 
    * [내부 헬퍼] 선택된 무기 아이템들을 해금 리스트에 추가하고 상태를 초기화합니다.
@@ -54,12 +56,14 @@ export default function UnlockTab({ progress, updateProgress, updateBatch }: Pro
    * - 그 외에는 무기 선택 모달을 오픈
    */
   const handleRowClick = (type: 'base' | 'plus', count: number, totalCost: number) => {
-    if (type === 'plus' && !isAllBaseUnlocked) return;
+    if (type === 'plus' && !isPlusEligible) return;
 
     const available = allWeaponKeys.filter(k => {
         if (type === 'base') return !unlockedBase.includes(k);
         else return unlockedBase.includes(k) && !unlockedPlus.includes(k);
     });
+
+    if (count > available.length || available.length === 0) return;
 
     if (count === available.length) {
         performUnlock(type, available);
@@ -155,33 +159,37 @@ export default function UnlockTab({ progress, updateProgress, updateBatch }: Pro
         </div>
       )}
 
-      <div className={`grid grid-cols-1 ${!isAllBaseUnlocked ? 'md:grid-cols-2 lg:grid-cols-3' : 'md:grid-cols-2'} gap-6 animate-fade-in`}>
-        {/* 1. 기본 무기 해금 비용 테이블 (모두 해금 시 숨김) */}
-        {!isAllBaseUnlocked && (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fade-in">
+        {/* 좌측 열: 위쪽 UW 해금 -> 아래쪽 UW+ 해금 */}
+        <div className="flex flex-col gap-6">
+          {/* 1. 기본 무기 해금 비용 테이블 (모두 해금 시 숨김) */}
+          {!isAllBaseUnlocked && (
+            <UwCostTable 
+              title="Ultimate Weapon Unlock"
+              type="base"
+              costs={unlockCosts.unlock_costs}
+              unlockedCount={unlockedBase.length}
+              onRowClick={handleRowClick}
+              onReset={handleReset}
+            />
+          )}
+
+          {/* 2. UW+ 해금 비용 테이블 (기본 무기 9개 이상 해금 시 개방) */}
           <UwCostTable 
-            title="Ultimate Weapon Unlock"
-            type="base"
-            costs={unlockCosts.unlock_costs}
-            unlockedCount={unlockedBase.length}
+            title="UW+ Unlock"
+            type="plus"
+            costs={unlockCosts.plus_unlock_costs}
+            unlockedCount={unlockedPlus.length}
+            maxUnlockable={unlockedBase.length}
             onRowClick={handleRowClick}
             onReset={handleReset}
+            isLocked={!isPlusEligible}
+            lockMessage={`Requires ${UW_PLUS_REQUIRED_BASE} Ultimate Weapons unlocked`}
+            lockSubMessage={`(${unlockedBase.length}/${UW_PLUS_REQUIRED_BASE} Unlocked)`}
           />
-        )}
+        </div>
 
-        {/* 2. UW+ 해금 비용 테이블 */}
-        <UwCostTable 
-          title="UW+ Unlock"
-          type="plus"
-          costs={unlockCosts.plus_unlock_costs}
-          unlockedCount={unlockedPlus.length}
-          onRowClick={handleRowClick}
-          onReset={handleReset}
-          isLocked={!isAllBaseUnlocked}
-          lockMessage="Requires all Ultimate Weapons unlocked"
-          lockSubMessage={`(${unlockedBase.length}/${allWeaponKeys.length} Unlocked)`}
-        />
-
-        {/* 3. 모듈 슬롯 등급(해금) 및 Bot+ 테이블 */}
+        {/* 우측 열: 모듈 슬롯 등급(해금) 및 Bot+ 테이블 */}
         <div className="flex flex-col gap-6">
           <ModuleUnlockTable 
             progress={progress}

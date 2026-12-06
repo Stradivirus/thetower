@@ -100,6 +100,9 @@ export const DATA = {
     },
     spotlight: {
       light_range: { name: "Light Range", desc: "Spotlight damage bonus is boosted by 0.01x your damage/meter (Note: this is a separate multiplier based on enemy distance)" }
+    },
+    the_dome: {
+      preservation: { name: "Preservation", desc: "Keep up to this many activation stacks of The Dome when taking damage." }
     }
   }
 };

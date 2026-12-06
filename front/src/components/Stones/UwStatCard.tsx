@@ -147,14 +147,14 @@ export function UwStatCard({
             </span>
           </div>
 
-          {currentLevel > 0 && detail.costs && (
+          {currentLevel > 1 && detail.costs && (
             <span className="text-sm font-mono font-bold text-yellow-400">
               {formatNum(sumCostsUpToLevel(detail.costs, currentLevel))}
             </span>
           )}
 
-          {currentLevel > 0 && (
-            <ResetButton onClick={(e) => { e.stopPropagation(); updateProgress(key, 0); }} />
+          {currentLevel > 1 && (
+            <ResetButton onClick={(e) => { e.stopPropagation(); updateProgress(key, 1); }} />
           )}
         </div>
       </div>

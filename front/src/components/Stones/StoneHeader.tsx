@@ -129,7 +129,7 @@ export default function StoneHeader({
                 if (isAllBaseUnlocked) setActiveTab('plus');
               }}
               disabled={!isAllBaseUnlocked}
-              title={!isAllBaseUnlocked ? `Requires all Ultimate Weapons (${unlockedBaseCount}/${totalWeaponsCount})` : undefined}
+              title={!isAllBaseUnlocked ? `Requires ${totalWeaponsCount} Ultimate Weapons (${unlockedBaseCount}/${totalWeaponsCount})` : undefined}
               className={`flex-1 px-3 py-1.5 rounded-lg transition-all flex flex-col items-center justify-center gap-0.5 ${
                 !isAllBaseUnlocked
                   ? 'opacity-40 cursor-not-allowed text-slate-600 border border-slate-800/80'
@@ -181,7 +181,7 @@ export default function StoneHeader({
                   if (!isTabDisabled) setActiveTab(tab.id);
                 }}
                 disabled={isTabDisabled}
-                title={isTabDisabled ? `Requires all Ultimate Weapons (${unlockedBaseCount}/${totalWeaponsCount})` : `${tab.label}: ${formatNum(stones)} Stones`}
+                title={isTabDisabled ? `Requires ${totalWeaponsCount} Ultimate Weapons (${unlockedBaseCount}/${totalWeaponsCount})` : `${tab.label}: ${formatNum(stones)} Stones`}
                 className={`px-3 py-1.5 rounded-lg transition-all flex flex-col items-center justify-center gap-0.5 flex-none min-w-[80px] border ${
                   isTabDisabled
                     ? 'opacity-40 cursor-not-allowed text-slate-600 border-slate-800/80'

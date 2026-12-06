@@ -101,6 +101,9 @@ export const DATA = {
     },
     spotlight: {
       light_range: { name: "light_range", desc: "스포트라이트 대미지 보너스가 거리당 대미지의 일정 배율만큼 증폭됩니다." }
+    },
+    the_dome: {
+      preservation: { name: "preservation", desc: "피격 시 최대 해당 수치만큼의 돔 증폭 발동 중첩을 유지합니다." }
     }
   }
 };

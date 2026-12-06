@@ -4,10 +4,36 @@
  * 기능: 진행도 업데이트, 로컬 스토리지 동기화, 서버 저장 및 변경 감지
  */
 import { useState, useMemo, useEffect } from 'react';
+import baseStats from '../data/uw_base_stats.json';
+import plusStats from '../data/uw_plus_stats.json';
 import { saveProgress } from '../api/progress';
 import { useTotalStones, useTabStones } from '../utils/stoneCalculations';
 import { evaluateStonePlan, type StonePlanItem } from '../utils/stonePlanCalculations';
 import { useGameData } from '../contexts/GameDataContext';
+
+/** 새로 해금된 무기(UW / UW+)의 Base 레벨(1)을 자동으로 열어주는 스탯 업데이트 맵 생성 */
+function buildAutoBaseStatUpdates(
+  currentProgress: Record<string, any>,
+  isPlus: boolean,
+  addedWeapons: string[]
+): Record<string, number> {
+  const updates: Record<string, number> = {};
+  const statsSource = (isPlus ? plusStats : baseStats) as Record<string, Record<string, any>>;
+  const prefix = isPlus ? 'plus' : 'base';
+
+  addedWeapons.forEach((uwKey) => {
+    const statDict = statsSource[uwKey];
+    if (!statDict) return;
+    Object.keys(statDict).forEach((statName) => {
+      const statKey = `${prefix}_${uwKey}_${statName}`;
+      if (!currentProgress[statKey]) {
+        updates[statKey] = 1;
+      }
+    });
+  });
+
+  return updates;
+}
 
 /** 
  * 스톤 계산기 전용 상태 관리 커스텀 훅
@@ -95,8 +121,20 @@ export function useStonesData(token: string | null) {
         }
       }
 
+      // 새로 해금된 무기의 Base 스탯(Lv 0 = level 1)을 자동으로 오픈
+      let autoBaseUpdates: Record<string, number> = {};
+      if (key === 'unlocked_weapons' || key === 'unlocked_plus_weapons') {
+        const prevList: string[] = Array.isArray(progress[key]) ? progress[key] : [];
+        const nextList: string[] = Array.isArray(value) ? value : [];
+        const added = nextList.filter((w) => !prevList.includes(w));
+        if (added.length > 0) {
+          autoBaseUpdates = buildAutoBaseStatUpdates(progress, key === 'unlocked_plus_weapons', added);
+        }
+      }
+
       syncProgress({
         ...progress,
+        ...autoBaseUpdates,
         [key]: value,
         ...(nextPlan !== stonePlan ? { stone_plan: nextPlan } : {}),
       });
@@ -221,10 +259,20 @@ export function useStonesData(token: string | null) {
     if (target.key === 'unlocked_weapons' || target.key === 'unlocked_plus_weapons') {
       const currentList: string[] = Array.isArray(newProg[target.key]) ? [...newProg[target.key]] : [];
       const toAdd: string[] = Array.isArray(target.targetValue) ? target.targetValue : [];
+      const newlyAdded: string[] = [];
       toAdd.forEach(w => {
-        if (!currentList.includes(w)) currentList.push(w);
+        if (!currentList.includes(w)) {
+          currentList.push(w);
+          newlyAdded.push(w);
+        }
       });
       newProg[target.key] = currentList;
+      if (newlyAdded.length > 0) {
+        Object.assign(
+          newProg,
+          buildAutoBaseStatUpdates(newProg, target.key === 'unlocked_plus_weapons', newlyAdded)
+        );
+      }
       newProg['stone_plan'] = stonePlan.filter(item => item.id !== id);
     } else if (target.key.startsWith('card_') || target.key.startsWith('bot_plus_')) {
       newProg[target.key] = 1;

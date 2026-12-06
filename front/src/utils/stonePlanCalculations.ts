@@ -144,6 +144,19 @@ export function evaluateStonePlan(realProgress: Record<string, any>, plan: Stone
           : `#${startIdx + 1} ~ #${endIdx} 해금`;
         valueDesc = addedWeapons.map(formatUwName).join(', ');
         simProgress[key] = [...currentList, ...addedWeapons];
+        // 계획 시뮬레이션에서도 해금 즉시 해당 무기의 Base 레벨(1)을 자동 오픈
+        const statsSource = (isPlus ? plusStats : baseStats) as Record<string, Record<string, any>>;
+        const prefix = isPlus ? 'plus' : 'base';
+        addedWeapons.forEach((uwKey) => {
+          const statDict = statsSource[uwKey];
+          if (!statDict) return;
+          Object.keys(statDict).forEach((statName) => {
+            const statKey = `${prefix}_${uwKey}_${statName}`;
+            if (!simProgress[statKey]) {
+              simProgress[statKey] = 1;
+            }
+          });
+        });
       }
     }
     // 4. 모듈 슬롯 등급 해금 (항상 +1 등급씩 단일 단계로 평가)

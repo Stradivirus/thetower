@@ -54,24 +54,24 @@ export default function UwStatsTab({ category, progress, updateProgress, selecte
     return uwKey.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
   };
 
-  const allWeaponKeys = Object.keys(baseStats);
+  const UW_PLUS_REQUIRED_BASE = 9;
   const unlockedBase: string[] = progress['unlocked_weapons'] || [];
-  const isAllBaseUnlocked = unlockedBase.length === allWeaponKeys.length;
+  const isPlusEligible = unlockedBase.length >= UW_PLUS_REQUIRED_BASE;
 
-  if (category === 'plus' && !isAllBaseUnlocked) {
+  if (category === 'plus' && !isPlusEligible) {
     return (
       <div className="text-center py-20 text-slate-500 animate-fade-in flex flex-col items-center">
         <div className="w-12 h-12 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center mb-3">
           <Lock size={22} className="text-slate-500" />
         </div>
         <p className="text-lg font-bold mb-2 text-slate-300">
-          Requires all Ultimate Weapons unlocked
+          Requires {UW_PLUS_REQUIRED_BASE} Ultimate Weapons unlocked
         </p>
         <p className="text-sm text-slate-500 mb-2">
-          You must unlock all 9 Ultimate Weapons before accessing UW+ Stats.
+          You must unlock at least {UW_PLUS_REQUIRED_BASE} Ultimate Weapons before accessing UW+ Stats.
         </p>
         <span className="text-xs text-slate-600 font-mono bg-slate-900/80 px-2.5 py-1 rounded-full border border-slate-800">
-          {unlockedBase.length}/{allWeaponKeys.length} Unlocked
+          {unlockedBase.length}/{UW_PLUS_REQUIRED_BASE} Unlocked
         </span>
       </div>
     );
