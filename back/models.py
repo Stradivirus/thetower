@@ -6,7 +6,7 @@
 - 모든 String 컬럼에 VARCHAR 길이 명시
 - 대용량 게임 수치를 위해 Numeric(65, 0) 정밀도 명시
 """
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Text, Index, ForeignKeyConstraint, Numeric, JSON
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, ForeignKey, Text, Index, ForeignKeyConstraint, Numeric, JSON
 from sqlalchemy.orm import relationship
 from database import Base
 from datetime import datetime, timezone
@@ -54,6 +54,7 @@ class BattleMain(Base):
     
     __table_args__ = (
         Index('idx_owner_date', 'owner_id', 'battle_date'),
+        Index('idx_owner_tournament_date', 'owner_id', 'is_tournament', 'battle_date'),
     )
     
     battle_date = Column(DateTime, primary_key=True, index=True)
@@ -85,6 +86,7 @@ class BattleMain(Base):
     top_damages = Column(JSON, default=list)
 
     notes = Column(Text, nullable=True)
+    is_tournament = Column(Boolean, default=False, nullable=False)
 
     # --- 관계 설정 및 Cascade ---
     detail = relationship("BattleDetail", back_populates="main", uselist=False, cascade="all, delete-orphan")

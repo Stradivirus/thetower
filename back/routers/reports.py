@@ -13,12 +13,11 @@ from schemas import (
     WeeklyStatsResponse,
     WeeklyTrendResponse,
     MonthlyTrendResponse,
-    HistoryViewResponse
+    HistoryViewResponse,
+    TournamentAnalysisItem
 )
 import crud
 from crud import max_wave as max_wave_crud
-from crud.report_v2 import create_battle_record_v2
-from parser import parse_battle_report
 from parser_v2 import is_v2, parse_battle_report_v2
 from datetime import datetime
 from typing import List, Optional
@@ -48,6 +47,7 @@ async def _notify_milestone_in_background():
 async def create_report(
     report_text: str = Form(...),
     notes: Optional[str] = Form(None),
+    is_tournament: Optional[bool] = Form(None),
     background_tasks: BackgroundTasks = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -71,28 +71,23 @@ async def create_report(
             )
 
         parsed_data = parse_battle_report_v2(report_text)
-        
-        # BattleMain만 생성 (V1 Detail은 생성하지 않음)
-        v1_compatible = {
-            'main': parsed_data['main'],
-            'detail': None  # None을 전달하여 Detail 생성을 건너뜀
-        }
-        
-        result = await crud.create_battle_record(db, v1_compatible, current_user.id, notes, commit=False)
+
+        # BattleMain + BattleMainV2 + BattleDetailV2 단일 호출 저장 (단일 트랜잭션 커밋)
+        result = await crud.create_battle_record(
+            db,
+            parsed_data,
+            current_user.id,
+            notes,
+            commit=False,
+            is_tournament=is_tournament
+        )
 
         if not result:
             await db.rollback()
             print(f"⚠️ [User {current_user.id}] Invalid data, skipping save.")
             raise HTTPException(status_code=400, detail="Invalid data provided or data skipped")
 
-        # 2. V2 전용 데이터 저장 (BattleMainV2, BattleDetailV2)
-        v2_result = await create_battle_record_v2(db, parsed_data, current_user.id, commit=False)
-        if not v2_result:
-            await db.rollback()
-            print(f"⚠️ [User {current_user.id}] V2 data save failed.")
-            raise HTTPException(status_code=400, detail="V2 data save failed")
-
-        # 3. 서버 최고 기록(Max Wave) 갱신 시도
+        # 2. 서버 최고 기록(Max Wave) 갱신 시도
         try:
             main_data = parsed_data.get('main', {})
             tier_str = str(main_data.get('tier', '1'))
@@ -191,6 +186,19 @@ async def get_monthly_trends_api(
     """최근 N개월간의 월간 트렌드 데이터를 조회합니다. (기본 6개월)"""
     return await crud.get_monthly_trends(db, current_user.id, limit=limit)
 
+@router.get("/tournament-analysis", response_model=List[TournamentAnalysisItem])
+async def get_tournament_analysis_api(
+    tier: str = "23",
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_or_guest_user)
+):
+    """
+    토너먼트 분석 탭 전용 데이터를 단일 JOIN 쿼리로 조회합니다.
+    - 기본값: 신화 리그 (tier='23' -> 23 / 23+ 포함)
+    - tier='all' 전달 시 전체 토너먼트 기록 반환
+    """
+    return await crud.get_tournament_analysis_reports(db, current_user.id, tier_filter=tier)
+
 # =================================================================
 # 3. 상세 조회 및 삭제
 # =================================================================
@@ -247,5 +255,22 @@ async def update_memo(
         if not success:
             raise HTTPException(status_code=404, detail="Report not found")
         return {"status": "success", "message": "Memo updated successfully"}
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format")
+
+@router.put("/{battle_date}/tournament")
+async def update_tournament_flag(
+    battle_date: str,
+    is_tournament: bool = Form(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """특정 전투 기록의 토너먼트 여부를 수정합니다."""
+    try:
+        date_obj = datetime.fromisoformat(battle_date)
+        success = await crud.update_battle_tournament(db, date_obj, current_user.id, is_tournament)
+        if not success:
+            raise HTTPException(status_code=404, detail="Report not found")
+        return {"status": "success", "is_tournament": bool(is_tournament)}
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid date format")

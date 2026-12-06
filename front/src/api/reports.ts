@@ -3,7 +3,7 @@
  * 용도: 전투 기록(Battle Report) 및 통계 관련 API 호출 함수 정의
  * 기능: 리포트 생성, 상세 조회, 목록 페이징, 일간/주간/월간 통계 데이터 페칭
  */
-import type { BattleMain, FullReportV2, HistoryViewResponse } from '../types/report';
+import type { BattleMain, FullReportV2, HistoryViewResponse, TournamentAnalysisItem } from '../types/report';
 import { API_BASE_URL, fetchWithAuth } from '../utils/apiConfig';
 
 const REPORTS_URL = `${API_BASE_URL}/reports`;
@@ -44,10 +44,17 @@ export interface MonthlyTrendResponse {
 /**
  * 새로운 전투 기록을 생성(업로드)합니다.
  */
-export const createReport = async (reportText: string, notes: string): Promise<BattleMain> => {
+export const createReport = async (
+  reportText: string,
+  notes: string,
+  isTournament?: boolean
+): Promise<BattleMain> => {
   const formData = new FormData();
   formData.append('report_text', reportText);
   if (notes) formData.append('notes', notes);
+  if (typeof isTournament === 'boolean') {
+    formData.append('is_tournament', String(isTournament));
+  }
 
   const response = await fetchWithAuth(`${REPORTS_URL}/`, {
     method: 'POST',
@@ -163,4 +170,35 @@ export const updateMemo = async (battleDate: string, notes: string): Promise<voi
     const errorData = await response.json().catch(() => ({}));
     throw new Error(errorData.detail || 'Failed to update memo');
   }
+};
+
+/**
+ * 토너먼트 분석 탭 전용 데이터를 단일 JOIN API로 조회합니다.
+ */
+export const getTournamentAnalysis = async (tier: string = '23'): Promise<TournamentAnalysisItem[]> => {
+  const response = await fetchWithAuth(`${REPORTS_URL}/tournament-analysis?tier=${encodeURIComponent(tier)}`);
+  if (!response.ok) throw new Error('Failed to fetch tournament analysis');
+  return response.json();
+};
+
+/**
+ * 특정 전투 기록의 토너먼트 여부를 수정합니다.
+ */
+export const updateTournamentFlag = async (
+  battleDate: string,
+  isTournament: boolean
+): Promise<{ status: string; is_tournament: boolean }> => {
+  const formData = new FormData();
+  formData.append('is_tournament', String(isTournament));
+
+  const response = await fetchWithAuth(`${REPORTS_URL}/${battleDate}/tournament`, {
+    method: 'PUT',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to update tournament flag');
+  }
+  return response.json();
 };

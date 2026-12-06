@@ -26,7 +26,7 @@ export default function ReportInputModal({ onClose }: Props) {
   );
   const [isExpanded, setIsExpanded] = useState(false);
   const [slots, setSlots] = useState<ReportSlot[]>(() =>
-    Array.from({ length: EXPANDED_SLOT_COUNT }, () => ({ text: '', notes: '', saved: false }))
+    Array.from({ length: EXPANDED_SLOT_COUNT }, () => ({ text: '', notes: '', isTournament: false, saved: false }))
   );
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [loading, setLoading] = useState(false);
@@ -78,16 +78,45 @@ export default function ReportInputModal({ onClose }: Props) {
 
   const updateSlot = (index: number, field: 'text' | 'notes', value: string) => {
     setSlots((prev) =>
-      prev.map((slot, idx) =>
-        idx === index ? { ...slot, [field]: value, saved: false } : slot
-      )
+      prev.map((slot, idx) => {
+        if (idx !== index) return slot;
+        let nextIsTournament = slot.isTournament;
+        if (field === 'text') {
+          // 본문 티어에 '+'가 있으면 (예: 티어 23+) 자동으로 토너 체크
+          if (/(?:티어|Tier)\s*[:\t ]*\d+\+/i.test(value)) {
+            nextIsTournament = true;
+          }
+        } else if (field === 'notes') {
+          const lower = value.toLowerCase();
+          if (value.includes('토너') || lower.includes('tourney') || lower.includes('tournament')) {
+            nextIsTournament = true;
+          }
+        }
+        return { ...slot, [field]: value, isTournament: nextIsTournament, saved: false };
+      })
+    );
+  };
+
+  const toggleSlotTournament = (index: number) => {
+    setSlots((prev) =>
+      prev.map((slot, idx) => {
+        if (idx !== index) return slot;
+        const nextVal = !slot.isTournament;
+        let nextNotes = slot.notes;
+        if (nextVal && !slot.notes.trim()) {
+          nextNotes = Text.BTN_TOURNAMENT;
+        } else if (!nextVal && slot.notes.trim() === Text.BTN_TOURNAMENT) {
+          nextNotes = '';
+        }
+        return { ...slot, isTournament: nextVal, notes: nextNotes, saved: false };
+      })
     );
   };
 
   const resetSlot = (index: number) => {
     setSlots((prev) =>
       prev.map((slot, idx) =>
-        idx === index ? { text: '', notes: '', saved: false } : slot
+        idx === index ? { text: '', notes: '', isTournament: false, saved: false } : slot
       )
     );
     textareaRefs.current[index]?.focus();
@@ -111,7 +140,7 @@ export default function ReportInputModal({ onClose }: Props) {
         if (!trimmedText || nextSlots[i].saved) continue;
 
         try {
-          const savedReport = await createReport(trimmedText, nextSlots[i].notes);
+          const savedReport = await createReport(trimmedText, nextSlots[i].notes, nextSlots[i].isTournament);
           anySaved = true;
           addReportToState(savedReport);
           nextSlots[i] = { ...nextSlots[i], saved: true };
@@ -141,9 +170,20 @@ export default function ReportInputModal({ onClose }: Props) {
     }
   };
 
-  // 포스트잇(퀵 메모) 클릭 시: 현재 활성 슬롯의 메모 텍스트 채운 뒤 해당 메모 입력창으로 포커스 이동
+  // 포스트잇(퀵 메모) 클릭 시: 토너 선택 시 isTournament 자동 체크 + 메모 채운 뒤 포커스 이동
   const handleQuickNote = (noteValue: string) => {
-    updateSlot(activeIndex, 'notes', noteValue);
+    const isTournNote =
+      noteValue === Text.BTN_TOURNAMENT ||
+      noteValue.includes('토너') ||
+      noteValue.toLowerCase().includes('tourney') ||
+      noteValue.toLowerCase().includes('tournament');
+    setSlots((prev) =>
+      prev.map((slot, idx) =>
+        idx === activeIndex
+          ? { ...slot, notes: noteValue, isTournament: isTournNote, saved: false }
+          : slot
+      )
+    );
     notesInputRefs.current[activeIndex]?.focus();
   };
 
@@ -241,6 +281,7 @@ export default function ReportInputModal({ onClose }: Props) {
                 loading={loading}
                 onActivate={setActiveIndex}
                 onChange={updateSlot}
+                onToggleTournament={toggleSlotTournament}
                 onReset={resetSlot}
                 onKeyDown={handleKeyDown}
                 textareaRef={(el) => {

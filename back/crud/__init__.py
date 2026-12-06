@@ -13,14 +13,18 @@ from .game_data import (
 )
 from .report import (
     create_battle_record,
+    delete_battle_record,
+    update_battle_memo,
+    update_battle_tournament
+)
+from .report_read import (
     count_reports,
     get_recent_reports,
     get_history_reports,
     get_history_view,
     get_reports_by_month,
     get_full_report,
-    delete_battle_record,
-    update_battle_memo
+    get_tournament_analysis_reports
 )
 from .stats import (
     get_weekly_stats,
@@ -31,5 +35,3 @@ from .max_wave import (
     get_all_tier_records,
     update_tier_record
 )
-
-from .report_v2 import create_battle_record_v2

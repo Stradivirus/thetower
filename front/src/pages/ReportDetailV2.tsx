@@ -6,7 +6,7 @@
  *   - 하이라이트 대시보드, 대미지 분석 차트, 자원 및 적군 통계 그리드 포함
  *   - 반응형 레이아웃 (데스크탑 3열 그리드 / 모바일 1열 스택)
  */
-import { ArrowLeft, Activity, Clock, FileText, Trash2, AlertTriangle, Edit2, Check, X } from 'lucide-react';
+import { ArrowLeft, Activity, Clock, FileText, Trash2, AlertTriangle, Edit2, Check, X, Trophy } from 'lucide-react';
 import type { FullReportV2 } from '../types/report';
 import { formatDate, formatNumber } from '../utils/format';
 import CombatAnalysis from '../components/Detail/CombatAnalysis';
@@ -15,7 +15,7 @@ import UtilityGrid from '../components/Detail/grid/UtilityGrid';
 import ResourceGrid from '../components/Detail/grid/ResourceGrid';
 import EnemyGrid from '../components/Detail/grid/EnemyGrid';
 import { T } from '../locales';
-import { updateMemo } from '../api/reports';
+import { updateMemo, updateTournamentFlag } from '../api/reports';
 import { useGameData } from '../contexts/GameDataContext';
 import { useState } from 'react'; 
 
@@ -27,9 +27,10 @@ interface Props {
   onClosePopup: () => void;           // 삭제 팝업 닫기
   handleConfirmDelete: () => void;    // 최종 삭제 확인 핸들러
   onMemoUpdated?: (newNotes: string) => void; // 메모 수정 완료 시 로컬 상태 갱신 콜백
+  onTournamentUpdated?: (isTournament: boolean) => void; // 토너 여부 수정 콜백
 }
 
-export default function ReportDetailV2({ data, onBack, onDelete, deletePopup, onClosePopup, handleConfirmDelete, onMemoUpdated }: Props) {
+export default function ReportDetailV2({ data, onBack, onDelete, deletePopup, onClosePopup, handleConfirmDelete, onMemoUpdated, onTournamentUpdated }: Props) {
   const { main, v2_main, v2_detail, detail } = data;
   const { isLoggedIn } = useGameData();
   const Text = T.detail;
@@ -40,6 +41,21 @@ export default function ReportDetailV2({ data, onBack, onDelete, deletePopup, on
   // 메모 편집 상태
   const [isEditing, setIsEditing] = useState(false);
   const [memoText, setMemoText] = useState(main.notes || '');
+  const [togglingTournament, setTogglingTournament] = useState(false);
+
+  const handleToggleTournament = async () => {
+    if (!isLoggedIn || togglingTournament) return;
+    setTogglingTournament(true);
+    try {
+      const nextVal = !main.is_tournament;
+      await updateTournamentFlag(main.battle_date, nextVal);
+      onTournamentUpdated?.(nextVal);
+    } catch (error) {
+      console.error('Failed to update tournament flag:', error);
+    } finally {
+      setTogglingTournament(false);
+    }
+  };
 
   const handleSaveMemo = async () => {
     try {
@@ -96,6 +112,28 @@ export default function ReportDetailV2({ data, onBack, onDelete, deletePopup, on
               <span className="text-sm font-black px-2.5 py-0.5 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded shadow-inner">
                 T{main.tier}
               </span>
+
+              {isLoggedIn ? (
+                <button
+                  type="button"
+                  onClick={handleToggleTournament}
+                  disabled={togglingTournament}
+                  title="토너먼트 기록 여부 전환"
+                  className={`flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded border transition-all disabled:opacity-50 ${
+                    main.is_tournament
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+                      : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-amber-300 hover:border-amber-500/30'
+                  }`}
+                >
+                  <Trophy size={12} />
+                  <span>{main.is_tournament ? Text.BTN_TOURNAMENT : `${Text.BTN_TOURNAMENT} 지정`}</span>
+                </button>
+              ) : main.is_tournament ? (
+                <span className="flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded border bg-amber-500/15 text-amber-300 border-amber-500/40">
+                  <Trophy size={12} />
+                  <span>{Text.BTN_TOURNAMENT}</span>
+                </span>
+              ) : null}
               
               <div className="flex items-center gap-4 text-slate-400 font-mono">
                 <span className="flex items-center gap-1.5 text-sm">

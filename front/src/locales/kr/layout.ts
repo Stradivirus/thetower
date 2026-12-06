@@ -1,6 +1,7 @@
 export const LAYOUT = {
   NAV: {
     MAIN: "메인",
+    ANALYSIS: "분석",
     HISTORY: "기록실",
     MODULE: "모듈",
     STONE: "스톤",

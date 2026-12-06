@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Plus, Triangle, Archive, LayoutGrid, LogIn, LogOut, Box, Languages, Eye } from 'lucide-react';
+import { Plus, Triangle, Archive, LayoutGrid, LogIn, LogOut, Box, Languages, Eye, BarChart3 } from 'lucide-react';
 import { T, CURRENT_LANG, toggleLanguage } from '../../locales'; 
 
 interface NavBarProps {
@@ -35,7 +35,10 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
         return;
       }
 
-      if (e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z' || e.key === 'ㅋ') {
+      if (e.code === 'KeyA' || e.key === 'a' || e.key === 'A' || e.key === 'ㅁ') {
+        e.preventDefault();
+        navigate('/analysis');
+      } else if (e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z' || e.key === 'ㅋ') {
         e.preventDefault();
         navigate('/history');
       } else if (e.code === 'KeyX' || e.key === 'x' || e.key === 'X' || e.key === 'ㅌ') {
@@ -91,6 +94,14 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
             >
               <LayoutGrid size={16} />
               <span className="text-xs">{Text.MAIN}</span>
+            </button>
+
+            <button
+              onClick={() => navigate('/analysis')}
+              className={navBtnClass('/analysis', 'bg-cyan-500/10 text-cyan-400 border-cyan-500/50')}
+            >
+              <BarChart3 size={16} />
+              <span className="text-xs">{Text.ANALYSIS}</span>
             </button>
 
             <button
@@ -165,6 +176,18 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
             className={navBtnClass('/', 'bg-blue-500/10 text-blue-400 border-blue-500/50')}
           >
             <LayoutGrid size={16} /> <span className="hidden md:inline">{Text.MAIN}</span>
+          </button>
+
+          <button
+            onClick={() => navigate('/analysis')}
+            className={navBtnClass('/analysis', 'bg-cyan-500/10 text-cyan-400 border-cyan-500/50')}
+            title={`${Text.ANALYSIS} (A)`}
+          >
+            <BarChart3 size={16} />
+            <span className="hidden md:inline">{Text.ANALYSIS}</span>
+            <span className="hidden md:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900/70 text-slate-400 border border-slate-700/80 leading-none">
+              A
+            </span>
           </button>
 
           <button

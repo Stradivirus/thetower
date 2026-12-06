@@ -24,6 +24,7 @@ export interface BattleMain {
   damage_dealt: string;
   damage_taken: string;
   notes?: string;
+  is_tournament?: boolean;
   
   total_enemies?: number; // 추가: 전체 적 처치 수
   best_coins_per_minute?: number; // 추가: 분당 최고 코인 수
@@ -141,4 +142,27 @@ export interface MonthlySummary {
 export interface HistoryViewResponse {
   recent_reports: BattleMain[];          // 최근 7일치 상세 기록
   monthly_summaries: MonthlySummary[];   // 그 이전 데이터들의 월별 요약
+}
+
+/**
+ * 토너먼트 분석 탭 전용 통합 응답 인터페이스 (BattleMain + BattleDetailV2 단일 JOIN)
+ */
+export interface TournamentAnalysisItem {
+  battle_date: string;
+  tier: string;
+  wave: number;
+  game_time: string;
+  real_time: string;
+  killer: string;
+  damage_dealt: string;
+  damage_taken: string;
+  total_enemies?: number;
+  notes?: string;
+  is_tournament: boolean;
+
+  damage_json: DamageJson;
+  utility_json: Record<string, GameValue>;
+  stats_json: StatsJson;
+  enemy_json: Record<string, GameValue>;
+  kill_source_json: Record<string, GameValue>;
 }

@@ -19,6 +19,7 @@ import { T } from './locales';
 import TierRecordWidget from './components/Main/TierRecordWidget'; 
 
 const MainPage = lazy(() => import('./pages/MainPage'));
+const AnalysisPage = lazy(() => import('./pages/AnalysisPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const ReportDetail = lazy(() => import('./pages/ReportDetail'));
 const StonesPage = lazy(() => import('./pages/StonesPage'));
@@ -151,6 +152,13 @@ export default function App() {
                     <Route path="/" element={
                       canView ? (
                         <MainPage />
+                      ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
+                    } />
+
+                    {/* 전투 심층 분석 (토너 분석 / 골타플 분석) */}
+                    <Route path="/analysis" element={
+                      canView ? (
+                        <AnalysisPage />
                       ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
                     } />
 

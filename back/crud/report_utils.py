@@ -44,6 +44,7 @@ def row_to_report_dict(row):
         "damage_dealt": row.damage_dealt,
         "damage_taken": row.damage_taken,
         "notes": row.notes,
+        "is_tournament": bool(getattr(row, "is_tournament", False)),
         
         "top_damages": top_damages, 
         "best_coins_per_minute": getattr(row, "best_coins_per_minute", None),

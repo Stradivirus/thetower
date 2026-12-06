@@ -111,6 +111,7 @@ class BattleMainResponse(BaseModel):
     best_coins_per_minute: Optional[int] = None # 추가: 분당 최고 코인 수
     
     notes: Optional[str] = None
+    is_tournament: bool = False
     top_damages: List[str] = [] 
     death_wave_ratio: Optional[str] = None
     spotlight_ratio: Optional[str] = None
@@ -244,3 +245,27 @@ class FullReportV2Response(BaseModel):
     v2_main: Optional[BattleMainV2Schema] = None      # V2 신규 컬럼 (없으면 V1 데이터)
     detail: Optional[BattleDetailResponse] = None     # V1 detail (V1 유저)
     v2_detail: Optional[BattleDetailV2Schema] = None  # V2 detail (V2 유저)
+
+
+class TournamentAnalysisItem(BaseModel):
+    """토너먼트 분석 탭 전용 통합 응답 스키마 (BattleMain + BattleDetailV2 단일 JOIN)"""
+    battle_date: datetime
+    tier: str
+    wave: int
+    game_time: str
+    real_time: str
+    killer: str
+    damage_dealt: str
+    damage_taken: str
+    total_enemies: Optional[int] = 0
+    notes: Optional[str] = None
+    is_tournament: bool = True
+
+    damage_json: Dict[str, Any] = {}
+    utility_json: Dict[str, Any] = {}
+    stats_json: Dict[str, Any] = {}
+    enemy_json: Dict[str, Any] = {}
+    kill_source_json: Dict[str, Any] = {}
+
+    class Config:
+        from_attributes = True

@@ -35,6 +35,11 @@ export default function ReportDetailPage({ battleDate, onBack }: Props) {
     updateReportMemoInState(battleDate, newNotes);
   };
 
+  /** 토너먼트 플래그 수정 시 상세 데이터 동기화 */
+  const handleTournamentUpdated = (isTournament: boolean) => {
+    setData(prev => prev ? { ...prev, main: { ...prev.main, is_tournament: isTournament } } : prev);
+  };
+
   /** 삭제 버튼 클릭 시 확인 팝업 표시 */
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -70,6 +75,7 @@ export default function ReportDetailPage({ battleDate, onBack }: Props) {
         onClosePopup={handleClosePopup}
         handleConfirmDelete={handleConfirmDelete}
         onMemoUpdated={handleMemoUpdated}
+        onTournamentUpdated={handleTournamentUpdated}
       />
     );
   }

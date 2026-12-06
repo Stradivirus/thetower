@@ -21,6 +21,7 @@ QUERY_REPORTS_WITH_RATIOS = """
         m.damage_dealt,
         m.damage_taken,
         m.notes,
+        m.is_tournament,
         m.created_at,
         
         CASE 
