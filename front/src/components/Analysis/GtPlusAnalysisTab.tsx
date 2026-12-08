@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Coins, Filter } from 'lucide-react';
+import { Coins } from 'lucide-react';
 import { getGtPlusAnalysis } from '../../api/reports';
 import { useGameData } from '../../contexts/GameDataContext';
 import type { GtPlusAnalysisItem } from '../../types/report';
@@ -21,21 +21,11 @@ import {
   buildCarryForwardSliderMap,
 } from '../../utils/damageSliderAnalysis';
 import GtPlusSpecCard from './GtPlus/GtPlusSpecCard';
+import GtPlusFilterBar, { type RunRangeOption } from './GtPlus/GtPlusFilterBar';
 import GtPlusKpiCards from './GtPlus/GtPlusKpiCards';
 import DamageSliderSection from './GtPlus/DamageSliderSection';
 import GtPlusRunDetailCard from './GtPlus/GtPlusRunDetailCard';
 import GtPlusRunTable from './GtPlus/GtPlusRunTable';
-
-type RunRangeOption = '10' | '20' | '50' | 'all';
-
-const RUN_RANGE_OPTIONS: Array<{ value: RunRangeOption; label: string }> = [
-  { value: '10', label: '최근 10판' },
-  { value: '20', label: '최근 20판' },
-  { value: '50', label: '최근 50판' },
-  { value: 'all', label: '전체' },
-];
-
-const MIN_WAVE_OPTIONS = [0, 2000, 3500, 5000];
 
 export default function GtPlusAnalysisTab() {
   const navigate = useNavigate();
@@ -164,7 +154,6 @@ export default function GtPlusAnalysisTab() {
 
   // 4-1. 전체 기록 기준 티어별 시간순 뎀슬 유지(Carry-Forward) 맵 + 뎀슬 분석
   const sliderMap = useMemo(() => buildCarryForwardSliderMap(items), [items]);
-  const basePlusLevel = spec.hasConfiguredPlus ? spec.gtPlusDisplayLevel : effectivePlusLevel;
   const baseBonusPct = spec.hasConfiguredPlus ? spec.bonusPct : effectiveBonusPct;
   const damageSliderAnalysis = useMemo(
     () =>
@@ -173,7 +162,6 @@ export default function GtPlusAnalysisTab() {
         sliderMap,
         baseBonusPct,
         effectiveBonusPct,
-        basePlusLevel,
         onlyCurrentEpoch
       ),
     [
@@ -181,7 +169,6 @@ export default function GtPlusAnalysisTab() {
       sliderMap,
       baseBonusPct,
       effectiveBonusPct,
-      basePlusLevel,
       onlyCurrentEpoch,
     ]
   );
@@ -245,80 +232,19 @@ export default function GtPlusAnalysisTab() {
       />
 
       {/* 2. 분석 필터 바 */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
-            <Filter size={13} className="text-yellow-400" />
-            <span>분석 구간</span>
-          </div>
-
-          {/* 티어 선택 */}
-          <select
-            value={activeTier}
-            onChange={(e) => setSelectedTier(e.target.value)}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-white focus:outline-none focus:border-yellow-500"
-          >
-            <option value="all">전체 티어 ({items.length})</option>
-            {tierOptions.map((opt) => (
-              <option key={opt.tier} value={opt.tier}>
-                {opt.tier} ({opt.count}판)
-              </option>
-            ))}
-          </select>
-
-          {/* 최근 판수 선택 */}
-          <div className="inline-flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 gap-0.5">
-            {RUN_RANGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setRunRange(opt.value)}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                  runRange === opt.value
-                    ? 'bg-yellow-500/20 text-yellow-300'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* 최소 웨이브 필터 */}
-          <div className="inline-flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 gap-0.5">
-            {MIN_WAVE_OPTIONS.map((w) => (
-              <button
-                key={w}
-                type="button"
-                onClick={() => setMinWave(w)}
-                className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold transition-colors ${
-                  minWave === w
-                    ? 'bg-slate-800 text-cyan-300'
-                    : 'text-slate-500 hover:text-slate-200'
-                }`}
-              >
-                {w === 0 ? '전체 W' : `W${w.toLocaleString()}+`}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 토너 제외 토글 + 필터 결과 건수 */}
-        <div className="flex items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={excludeTournament}
-              onChange={(e) => setExcludeTournament(e.target.checked)}
-              className="rounded border-slate-600 bg-slate-950 text-yellow-500 focus:ring-yellow-500/40"
-            />
-            <span>토너 제외</span>
-          </label>
-          <span className="text-xs font-mono text-slate-500">
-            대상 <span className="text-slate-200 font-bold">{filteredRuns.length}</span>판
-          </span>
-        </div>
-      </div>
+      <GtPlusFilterBar
+        activeTier={activeTier}
+        tierOptions={tierOptions}
+        totalItemCount={items.length}
+        runRange={runRange}
+        minWave={minWave}
+        excludeTournament={excludeTournament}
+        filteredCount={filteredRuns.length}
+        onChangeTier={setSelectedTier}
+        onChangeRunRange={setRunRange}
+        onChangeMinWave={setMinWave}
+        onChangeExcludeTournament={setExcludeTournament}
+      />
 
       {/* 3. 핵심 KPI 4카드 + 선택 판 상세 + 판별 비교 테이블 */}
       {filteredRuns.length === 0 ? (
