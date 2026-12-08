@@ -221,6 +221,17 @@ class BattleMainV2Schema(BaseModel):
     best_golden_combo_coins: Optional[int] = None
     max_inner_mine_charge: Optional[int] = None
 
+    golden_combo_coins: Optional[int] = None
+    golden_tower_coins: Optional[int] = None
+    wave_skip_coins: Optional[int] = None
+    orb_coins: Optional[int] = None
+    coin_per_wave: Optional[int] = None
+    gt_kills: Optional[int] = None
+    orb_kills: Optional[int] = None
+    cl_kills: Optional[int] = None
+    orb_active: Optional[int] = None
+    bh_active: Optional[int] = None
+
     class Config:
         from_attributes = True
 

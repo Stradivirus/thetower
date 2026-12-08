@@ -169,6 +169,16 @@ async def create_battle_record(
             max_golden_combo=main_v2_data.get("max_golden_combo"),
             best_golden_combo_coins=main_v2_data.get("best_golden_combo_coins"),
             max_inner_mine_charge=main_v2_data.get("max_inner_mine_charge"),
+            golden_combo_coins=main_v2_data.get("golden_combo_coins"),
+            golden_tower_coins=main_v2_data.get("golden_tower_coins"),
+            wave_skip_coins=main_v2_data.get("wave_skip_coins"),
+            orb_coins=main_v2_data.get("orb_coins"),
+            coin_per_wave=main_v2_data.get("coin_per_wave"),
+            gt_kills=main_v2_data.get("gt_kills"),
+            orb_kills=main_v2_data.get("orb_kills"),
+            cl_kills=main_v2_data.get("cl_kills"),
+            orb_active=main_v2_data.get("orb_active"),
+            bh_active=main_v2_data.get("bh_active"),
         )
         await db.merge(main_v2)
 

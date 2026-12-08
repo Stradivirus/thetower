@@ -158,6 +158,9 @@ def parse_battle_report_v2(text: str) -> dict:
 
     # ── BattleMainV2 데이터 구성 ──
     rec = sections['records']
+    coin = sections['coin']
+    kill_eff = sections['kill_effects']
+    kill_src = sections['kill_source']
 
     def get_rec(*keys, default='0'):
         return _get_val_robust(rec, *keys, default=default)
@@ -172,6 +175,17 @@ def parse_battle_report_v2(text: str) -> dict:
         'max_golden_combo': parse_number(get_rec('최대 골든 콤보', 'Max Golden Combo', 'Largest Golden Combo', default='0')),
         'best_golden_combo_coins': parse_number(get_rec('골든 콤보에서 얻는 대부분의 코인', '골든 콤보로 획득한 최대 코인', 'Most Coins From Golden Combo')),
         'max_inner_mine_charge': parse_number(get_rec('최대 내부 지뢰 충전', 'Max Inner Mine Charge', 'Largest Inner Landmine Charge', default='0')),
+        # 골타플 · 뎀슬 분석용 사전 파싱 요약 지표
+        'golden_combo_coins': parse_number(_get_val_robust(coin, '골든 콤보', 'Golden Combo', default='0')),
+        'golden_tower_coins': parse_number(_get_val_robust(coin, '황금 타워', 'Golden Tower', default='0')),
+        'wave_skip_coins': parse_number(_get_val_robust(coin, '웨이브 건너뛰기', '웨이브 스킵', 'Wave Skip', default='0')),
+        'orb_coins': parse_number(_get_val_robust(coin, '오브', 'Orbs', 'Orb', default='0')),
+        'coin_per_wave': parse_number(_get_val_robust(coin, '코인/웨이브', 'Coins/Wave', 'Coins / Wave', 'Coins From Wave', default='0')),
+        'gt_kills': parse_number(_get_val_robust(kill_eff, '황금 타워', 'Golden Tower', default='0')),
+        'orb_kills': parse_number(_get_val_robust(kill_src, '오브', 'Orbs', 'Orb', default='0')),
+        'cl_kills': parse_number(_get_val_robust(kill_src, '연쇄 번개', 'Chain Lightning', default='0')),
+        'orb_active': parse_number(_get_val_robust(kill_eff, '오브', 'Orbs', 'Orb', default='0')),
+        'bh_active': parse_number(_get_val_robust(kill_eff, '블랙홀', 'Black Hole', default='0')),
     }
 
     # ── BattleDetailV2 데이터 구성 ──

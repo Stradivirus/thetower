@@ -206,8 +206,8 @@ async def get_gt_plus_analysis_api(
     current_user: User = Depends(get_current_or_guest_user)
 ):
     """
-    골타플(Golden Tower+) 분석 탭 전용 경량 데이터를 조회합니다.
-    - 골든 콤보 기록이 있는 V2 전투 기록만 반환 (대용량 damage_json 제외)
+    골타플(Golden Tower+) · 뎀슬 분석 탭 전용 초경량 데이터를 조회합니다.
+    - BattleDetailV2 JSON JOIN 없이 BattleMain + BattleMainV2 숫자 컬럼만 직접 반환
     """
     return await crud.get_gt_plus_analysis_reports(db, current_user.id)
 

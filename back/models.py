@@ -6,7 +6,7 @@
 - 모든 String 컬럼에 VARCHAR 길이 명시
 - 대용량 게임 수치를 위해 Numeric(65, 0) 정밀도 명시
 """
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, ForeignKey, Text, Index, ForeignKeyConstraint, Numeric, JSON
+from sqlalchemy import Column, String, Integer, BigInteger, Boolean, DateTime, ForeignKey, Text, Index, ForeignKeyConstraint, Numeric, JSON
 from sqlalchemy.orm import relationship
 from database import Base
 from datetime import datetime, timezone
@@ -169,6 +169,18 @@ class BattleMainV2(Base):
     max_golden_combo = Column(Integer, nullable=True)
     best_golden_combo_coins = Column(Numeric(65, 0), nullable=True)
     max_inner_mine_charge = Column(Integer, nullable=True)
+
+    # 골타플 · 뎀슬 분석용 사전 파싱 요약 지표 (원본은 battle_details_v2 JSON 유지)
+    golden_combo_coins = Column(Numeric(65, 0), nullable=True)
+    golden_tower_coins = Column(Numeric(65, 0), nullable=True)
+    wave_skip_coins = Column(Numeric(65, 0), nullable=True)
+    orb_coins = Column(Numeric(65, 0), nullable=True)
+    coin_per_wave = Column(Numeric(65, 0), nullable=True)
+    gt_kills = Column(BigInteger, nullable=True)
+    orb_kills = Column(BigInteger, nullable=True)
+    cl_kills = Column(BigInteger, nullable=True)
+    orb_active = Column(BigInteger, nullable=True)
+    bh_active = Column(BigInteger, nullable=True)
 
     main = relationship(
         "BattleMain",
