@@ -1,9 +1,8 @@
 /**
  * 파일명: thetower/front/src/components/Stones/ModuleLabCard.tsx
- * 용도: 모듈 슬롯·탭(Main/Sub) 연동 접이식 효율 연구(Lab 0~30%) 바
+ * 용도: 상단 모듈 선택 바 우측에 나란히 배치되는 탭(Main/Sub) 연동 상시 노출 Lab 카드
  */
-import { useState } from 'react';
-import { FlaskConical, ChevronDown } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
 import moduleCosts from '../../data/module_costs.json';
 
 const MAX_LAB_LEVEL = 30;
@@ -17,6 +16,7 @@ function getStoneEfficiencyPct(level: number, maxLevel: number): number {
 
 interface ModuleLabCardProps {
   selectedType: 'attack' | 'defense' | 'generator' | 'core';
+  typeLabel: string;
   selectedStat: 'main' | 'sub';
   isUnlocked: boolean;
   progress: Record<string, any>;
@@ -34,13 +34,12 @@ interface LabItem {
 
 export default function ModuleLabCard({
   selectedType,
+  typeLabel,
   selectedStat,
   isUnlocked,
   progress,
   updateProgress,
 }: ModuleLabCardProps) {
-  const [isOpen, setIsOpen] = useState(false);
-
   const stoneMainPct = getStoneEfficiencyPct(
     Number(progress[`module_${selectedType}_main`] || 0),
     100
@@ -63,12 +62,12 @@ export default function ModuleLabCard({
     updateProgress(labKey, clampLab(nextVal));
   };
 
-  // 현재 탭(Main / Sub)에 해당하는 연구 항목만 노출
+  // 현재 탭(Main / Sub)에 해당하는 연구 항목만 상시 노출
   const items: LabItem[] = [];
   if (!isUnlocked || selectedStat === 'main') {
     items.push({
       key: primaryMainLabKey,
-      label: '주모듈 주옵션',
+      label: '주모듈 주옵',
       value: primaryMainLab,
       totalPct: 100 + primaryMainLab,
       tooltip: `기본 100% + 연구 ${primaryMainLab}% (최대 Lv.30)`,
@@ -77,7 +76,7 @@ export default function ModuleLabCard({
     if (isUnlocked) {
       items.push({
         key: assistMainLabKey,
-        label: '어시 주옵션',
+        label: '어시 주옵',
         value: assistMainLab,
         totalPct: Math.min(130, stoneMainPct + assistMainLab),
         tooltip: `스톤 ${stoneMainPct}% + 연구 ${assistMainLab}% (최대 Lv.30)`,
@@ -87,7 +86,7 @@ export default function ModuleLabCard({
   } else {
     items.push({
       key: assistSubLabKey,
-      label: '어시 부옵션',
+      label: '어시 부옵',
       value: assistSubLab,
       totalPct: Math.min(100, stoneSubPct + assistSubLab),
       tooltip: `스톤 ${stoneSubPct}% + 연구 ${assistSubLab}% (최대 Lv.30)`,
@@ -96,103 +95,74 @@ export default function ModuleLabCard({
   }
 
   return (
-    <div className="w-full max-w-2xl mb-4 bg-slate-900/75 border border-slate-800 rounded-xl overflow-hidden transition-colors">
-      {/* 평소 1줄 요약 바 (클릭 시 펼침) */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-800/40 transition-colors text-left"
-      >
-        <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-bold text-slate-300">
-            <FlaskConical size={13} className="text-blue-400" />
-            <span>Lab</span>
-          </span>
-
-          {items.map((item) => (
-            <span
-              key={item.key}
-              title={item.tooltip}
-              className="inline-flex items-center gap-1.5 font-mono"
-            >
-              <span className="font-sans text-slate-400">{item.label}</span>
-              <span className={`font-bold ${item.accent}`}>{item.totalPct}%</span>
-              {item.value > 0 && (
-                <span className="text-[10px] text-slate-500">(+{item.value})</span>
-              )}
-            </span>
-          ))}
+    <div className="rounded-xl border border-slate-800 bg-slate-900/80 overflow-hidden flex flex-col h-full">
+      {/* 상단 슬림 헤더 (좌측 4개 모듈 카드 헤더와 높이 통일) */}
+      <div className="px-3 py-2 flex items-center justify-between gap-2 border-b border-slate-800/90 bg-slate-800/40">
+        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200 min-w-0">
+          <FlaskConical size={13} className="text-blue-400 shrink-0" />
+          <span className="truncate">{typeLabel} Lab</span>
         </div>
+        <span className="text-[10px] font-mono text-slate-500 shrink-0">Max 30</span>
+      </div>
 
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 shrink-0">
-          <span>{isOpen ? '닫기' : '수정'}</span>
-          <ChevronDown
-            size={13}
-            className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-          />
-        </span>
-      </button>
-
-      {/* 펼침 영역: 컴팩트 인라인 조절 행 */}
-      {isOpen && (
-        <div className="px-4 py-3 border-t border-slate-800/80 bg-slate-950/50 space-y-2.5 animate-fade-in">
-          {items.map((item) => (
-            <div
-              key={item.key}
-              className="flex items-center justify-between gap-3"
-              title={item.tooltip}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs font-semibold text-slate-200 truncate">
-                  {item.label}
-                </span>
-                <span className={`text-xs font-mono font-bold ${item.accent}`}>
-                  {item.totalPct}%
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={item.value <= 0}
-                  onClick={() => updateLabLevel(item.key, item.value - 1)}
-                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-xs font-bold border border-slate-700 transition-colors disabled:opacity-35"
-                >
-                  -
-                </button>
-                <input
-                  type="number"
-                  min={0}
-                  max={MAX_LAB_LEVEL}
-                  value={item.value}
-                  onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
-                    updateLabLevel(item.key, Number.isFinite(parsed) ? parsed : 0);
-                  }}
-                  className="w-12 h-7 text-center bg-slate-900 border border-slate-700 rounded-lg text-xs font-mono font-bold text-white focus:outline-none focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
-                <button
-                  type="button"
-                  disabled={item.value >= MAX_LAB_LEVEL}
-                  onClick={() => updateLabLevel(item.key, item.value + 1)}
-                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-xs font-bold border border-slate-700 transition-colors disabled:opacity-35"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateLabLevel(item.key, item.value === MAX_LAB_LEVEL ? 0 : MAX_LAB_LEVEL)
-                  }
-                  className="w-11 h-7 rounded-lg bg-slate-800 hover:bg-blue-500/20 text-[10px] font-mono font-bold text-slate-300 hover:text-blue-300 border border-slate-700 transition-colors"
-                >
-                  {item.value === MAX_LAB_LEVEL ? '0' : 'MAX'}
-                </button>
-              </div>
+      {/* 본문: Main(2줄) 기준 최소 높이를 고정해 Main/Sub 전환 시 높이 흔들림 방지 */}
+      <div className="px-3 py-1.5 min-h-[66px] flex-1 flex flex-col justify-center gap-1.5 bg-slate-950/40">
+        {items.map((item) => (
+          <div
+            key={item.key}
+            title={item.tooltip}
+            className="flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-semibold text-slate-300 whitespace-nowrap">
+                {item.label}
+              </span>
+              <span className={`text-[11px] font-mono font-bold ${item.accent}`}>
+                {item.totalPct}%
+              </span>
             </div>
-          ))}
-        </div>
-      )}
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                disabled={item.value <= 0}
+                onClick={() => updateLabLevel(item.key, item.value - 1)}
+                className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[11px] font-bold border border-slate-700 transition-colors disabled:opacity-35"
+              >
+                -
+              </button>
+              <input
+                type="number"
+                min={0}
+                max={MAX_LAB_LEVEL}
+                value={item.value}
+                onChange={(e) => {
+                  const parsed = parseInt(e.target.value, 10);
+                  updateLabLevel(item.key, Number.isFinite(parsed) ? parsed : 0);
+                }}
+                className="w-10 h-6 text-center bg-slate-900 border border-slate-700 rounded-md text-[11px] font-mono font-bold text-white focus:outline-none focus:border-blue-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <button
+                type="button"
+                disabled={item.value >= MAX_LAB_LEVEL}
+                onClick={() => updateLabLevel(item.key, item.value + 1)}
+                className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-[11px] font-bold border border-slate-700 transition-colors disabled:opacity-35"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateLabLevel(item.key, item.value === MAX_LAB_LEVEL ? 0 : MAX_LAB_LEVEL)
+                }
+                className="px-1.5 h-6 rounded-md bg-slate-800 hover:bg-blue-500/20 text-[10px] font-mono font-bold text-slate-300 hover:text-blue-300 border border-slate-700 transition-colors"
+              >
+                {item.value === MAX_LAB_LEVEL ? '0' : 'MAX'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
