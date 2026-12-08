@@ -142,7 +142,17 @@ export default function SummaryModules() {
             </span>
           </div>
         )}
-        {slotType === 'MAIN' && <div className="mb-2"></div>}
+        {slotType === 'MAIN' && (
+          mainEfficiency > 100 ? (
+            <div className="flex items-center gap-1.5 mb-2 text-[10px] text-slate-400">
+              <span className="whitespace-nowrap">
+                Main: <span className="font-mono font-bold text-amber-300">{mainEfficiency}%</span>
+              </span>
+            </div>
+          ) : (
+            <div className="mb-2"></div>
+          )
+        )}
 
         {/* 부옵션 리스트: 효율에 따른 계산된 수치 표시 */}
         {moduleData.effects && moduleData.effects.length > 0 ? (
@@ -224,15 +234,21 @@ export default function SummaryModules() {
           const mainModule = modules[mainKey] as EquippedModule | undefined;
           const subModule = modules[subKey] as EquippedModule | undefined;
 
-          // 관련 연구 데이터 로드
+          // 관련 스톤 강화 및 연구(Lab) 효율 로드
           const mappedId = slotIdMap[typeId];
           const unlockKey = `module_unlock_${mappedId}`;
           const unlockLevel = progress[unlockKey] || 0;
-          
+
+          const primaryMainLab = Math.min(30, Math.max(0, Number(progress[`module_lab_${mappedId}_primary_main`] || 0)));
+          const assistMainLab = Math.min(30, Math.max(0, Number(progress[`module_lab_${mappedId}_assist_main`] || 0)));
+          const assistSubLab = Math.min(30, Math.max(0, Number(progress[`module_lab_${mappedId}_assist_sub`] || 0)));
+
+          const primaryMainEfficiency = 100 + primaryMainLab;
+
           const mainEffLevel = progress[`module_${mappedId}_main`] || 0;
-          const mainEfficiency = getEfficiencyPercent(mainEffLevel);
-          const subEffLevel = progress[`module_${mappedId}_sub`] || 0;
-          const subEfficiency = getEfficiencyPercent(subEffLevel);
+          const mainEfficiency = Math.min(130, getEfficiencyPercent(mainEffLevel) + assistMainLab);
+          const subEffLevel = Math.min(70, Number(progress[`module_${mappedId}_sub`] || 0));
+          const subEfficiency = Math.min(100, getEfficiencyPercent(subEffLevel) + assistSubLab);
 
           const colors = typeColors[typeId] || typeColors['cannon'];
 
@@ -252,9 +268,9 @@ export default function SummaryModules() {
               </div>
 
               <div className="p-3">
-                {/* 메인 슬롯 */}
+                {/* 메인 슬롯 (주옵션 연구 반영, 부옵션은 100% 고정) */}
                 {mainModule ? (
-                  renderModuleItem(typeId, mainModule, 'MAIN', unlockLevel, 100, 100)
+                  renderModuleItem(typeId, mainModule, 'MAIN', unlockLevel, primaryMainEfficiency, 100)
                 ) : (
                   <div className="text-center py-4 text-xs text-slate-600 italic border-b-2 border-slate-700/50">
                     {T.summary.MODULES.NO_MAIN}

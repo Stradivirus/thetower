@@ -269,3 +269,38 @@ class TournamentAnalysisItem(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class GtPlusAnalysisItem(BaseModel):
+    """골타플(Golden Tower+) 분석 탭 전용 경량 통합 응답 스키마"""
+    battle_date: datetime
+    tier: str
+    wave: int
+    game_time: str
+    real_time: str
+    coin_earned: int
+    coins_per_hour: int
+    total_enemies: int = 0
+    notes: Optional[str] = None
+    is_tournament: bool = False
+
+    max_golden_combo: int = 0
+    best_golden_combo_coins: int = 0
+    golden_combo_coins: int = 0
+    golden_tower_coins: int = 0
+    gt_kills: int = 0
+
+    # 뎀슬(Damage Slider) 연동 분석용 경량 확장 필드
+    cells_per_hour: int = 0
+    wave_skip_coins: int = 0
+    orb_coins: int = 0
+    coin_per_wave: int = 0
+    orb_kills: int = 0
+    cl_kills: int = 0
+    orb_active: int = 0
+    bh_active: int = 0
+    dw_active: int = 0
+    gb_active: int = 0
+
+    class Config:
+        from_attributes = True

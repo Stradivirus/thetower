@@ -3,8 +3,9 @@
  * 용도: 심층 전투 분석 페이지 (서브 탭: 토너 분석 / 골타플 분석)
  */
 import { useState } from 'react';
-import { BarChart3, Trophy, Coins, Sparkles } from 'lucide-react';
+import { BarChart3, Trophy, Coins } from 'lucide-react';
 import TournamentAnalysisTab from '../components/Analysis/TournamentAnalysisTab';
+import GtPlusAnalysisTab from '../components/Analysis/GtPlusAnalysisTab';
 
 type AnalysisSubTab = 'tournament' | 'gtplus';
 
@@ -26,7 +27,7 @@ export default function AnalysisPage() {
                 </span>
               </>
             ) : (
-              <span>골타플 심층 분석</span>
+              <span>골타플 · 뎀슬 심층 분석</span>
             )}
           </h1>
         </div>
@@ -55,10 +56,7 @@ export default function AnalysisPage() {
             }`}
           >
             <Coins size={15} />
-            <span>골타플 분석</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-semibold">
-              예정
-            </span>
+            <span>골타플 · 뎀슬</span>
           </button>
         </div>
       </div>
@@ -67,16 +65,7 @@ export default function AnalysisPage() {
       {activeTab === 'tournament' ? (
         <TournamentAnalysisTab />
       ) : (
-        <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-12 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-yellow-500/10 border border-yellow-500/30 flex items-center justify-center mx-auto">
-            <Sparkles size={24} className="text-yellow-400" />
-          </div>
-          <h2 className="text-lg font-bold text-white">골타플(Golden Tower+) 분석 준비 중</h2>
-          <p className="text-sm text-slate-400 max-w-md mx-auto leading-relaxed">
-            V2 기록의 <span className="text-yellow-300 font-semibold">최대 골든 콤보</span>,{' '}
-            <span className="text-yellow-300 font-semibold">골든 콤보 코인 비중</span>, 시간당 코인 효율 비교 기능이 2차 업데이트로 추가될 예정입니다.
-          </p>
-        </div>
+        <GtPlusAnalysisTab />
       )}
     </div>
   );

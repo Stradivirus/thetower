@@ -3,7 +3,7 @@
  * 용도: 전투 기록(Battle Report) 및 통계 관련 API 호출 함수 정의
  * 기능: 리포트 생성, 상세 조회, 목록 페이징, 일간/주간/월간 통계 데이터 페칭
  */
-import type { BattleMain, FullReportV2, HistoryViewResponse, TournamentAnalysisItem } from '../types/report';
+import type { BattleMain, FullReportV2, GtPlusAnalysisItem, HistoryViewResponse, TournamentAnalysisItem } from '../types/report';
 import { API_BASE_URL, fetchWithAuth } from '../utils/apiConfig';
 
 const REPORTS_URL = `${API_BASE_URL}/reports`;
@@ -178,6 +178,15 @@ export const updateMemo = async (battleDate: string, notes: string): Promise<voi
 export const getTournamentAnalysis = async (tier: string = '23'): Promise<TournamentAnalysisItem[]> => {
   const response = await fetchWithAuth(`${REPORTS_URL}/tournament-analysis?tier=${encodeURIComponent(tier)}`);
   if (!response.ok) throw new Error('Failed to fetch tournament analysis');
+  return response.json();
+};
+
+/**
+ * 골타플(Golden Tower+) 분석 탭 전용 경량 데이터를 조회합니다.
+ */
+export const getGtPlusAnalysis = async (): Promise<GtPlusAnalysisItem[]> => {
+  const response = await fetchWithAuth(`${REPORTS_URL}/gt-plus-analysis`);
+  if (!response.ok) throw new Error('Failed to fetch GT+ analysis');
   return response.json();
 };
 

@@ -4,10 +4,19 @@
  * 기능: 모듈 슬롯별 해금 상태 확인, 메인/서브 스탯 효율 강화 비용 테이블 표시 및 업그레이드 관리
  */
 import { useState } from 'react';
-import { Sword, Shield, Zap, Box, Disc, Star, Lock } from 'lucide-react';
+import { Sword, Shield, Zap, Box, Disc, Star, Lock, FlaskConical } from 'lucide-react';
 import moduleCosts from '../../data/module_costs.json';
 import { stoneStyles as styles, formatNum, ResetButton } from './StoneShared';
 import { calculateModuleSlotEfficiencyStones } from '../../utils/stoneCalculations';
+
+const MAX_LAB_LEVEL = 30;
+
+function getStoneEfficiencyPct(level: number, maxLevel: number): number {
+  const clamped = Math.min(Math.max(level || 0, 0), maxLevel);
+  if (clamped <= 0) return 1;
+  const found = moduleCosts.common_efficiency.levels.find((l) => l.level === clamped);
+  return found ? found.value : clamped;
+}
 
 interface Props {
   progress: Record<string, any>;
@@ -53,6 +62,56 @@ export default function ModuleTab({ progress, updateProgress }: Props) {
 
   const activeTypeInfo = moduleTypes.find(t => t.id === selectedType)!;
 
+  // 현재 슬롯의 스톤 효율(%) 및 연구 보너스(0~30%)
+  const stoneMainPct = getStoneEfficiencyPct(Number(progress[`module_${selectedType}_main`] || 0), 100);
+  const stoneSubPct = getStoneEfficiencyPct(Number(progress[`module_${selectedType}_sub`] || 0), 70);
+
+  const primaryMainLabKey = `module_lab_${selectedType}_primary_main`;
+  const assistMainLabKey = `module_lab_${selectedType}_assist_main`;
+  const assistSubLabKey = `module_lab_${selectedType}_assist_sub`;
+
+  const primaryMainLab = Math.min(MAX_LAB_LEVEL, Math.max(0, Number(progress[primaryMainLabKey] || 0)));
+  const assistMainLab = Math.min(MAX_LAB_LEVEL, Math.max(0, Number(progress[assistMainLabKey] || 0)));
+  const assistSubLab = Math.min(MAX_LAB_LEVEL, Math.max(0, Number(progress[assistSubLabKey] || 0)));
+
+  const updateLabLevel = (labKey: string, nextVal: number) => {
+    const clamped = Math.min(MAX_LAB_LEVEL, Math.max(0, Math.round(nextVal)));
+    updateProgress(labKey, clamped);
+  };
+
+  const labCards = [
+    {
+      key: primaryMainLabKey,
+      title: '주모듈 주옵션',
+      subLabel: 'Primary Bonus',
+      value: primaryMainLab,
+      totalPct: 100 + primaryMainLab,
+      breakdown: `기본 100% + 연구 ${primaryMainLab}%`,
+      accent: 'text-amber-300',
+      locked: false,
+    },
+    {
+      key: assistMainLabKey,
+      title: '어시 주옵션',
+      subLabel: 'Assist Bonus',
+      value: assistMainLab,
+      totalPct: Math.min(130, stoneMainPct + assistMainLab),
+      breakdown: `스톤 ${stoneMainPct}% + 연구 ${assistMainLab}%`,
+      accent: 'text-cyan-300',
+      locked: !isUnlocked,
+    },
+    {
+      key: assistSubLabKey,
+      title: '어시 부옵션',
+      subLabel: 'Assist Substats',
+      value: assistSubLab,
+      totalPct: Math.min(100, stoneSubPct + assistSubLab),
+      breakdown: `스톤 ${stoneSubPct}% + 연구 ${assistSubLab}%`,
+      accent: 'text-emerald-300',
+      locked: !isUnlocked,
+    },
+  ];
+
   return (
     <div className="flex flex-col items-center animate-fade-in w-full">
       
@@ -94,6 +153,85 @@ export default function ModuleTab({ progress, updateProgress }: Props) {
             </button>
           );
         })}
+      </div>
+
+      {/* 1.5. 모듈 효율 연구 (Lab 0~30%, +1%/Lv) */}
+      <div className="w-full max-w-2xl mb-6 bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
+            <FlaskConical size={15} className="text-blue-400" />
+            <span className="capitalize">{activeTypeInfo.label} 모듈 효율 연구 (Lab)</span>
+          </div>
+          <span className="text-[11px] text-slate-500 font-mono">
+            최대 Lv.30 (+30%) · 스톤 비용 미포함
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {labCards.map((card) => (
+            <div
+              key={card.key}
+              className={`rounded-xl border p-3 bg-slate-950/70 transition-colors ${
+                card.locked
+                  ? 'border-slate-800/60 opacity-50'
+                  : 'border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <span className="text-xs font-bold text-slate-200">{card.title}</span>
+                <span className={`text-xs font-mono font-black ${card.accent}`}>
+                  {card.locked ? '-' : `${card.totalPct}%`}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-500 mb-2.5">{card.subLabel}</div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={card.locked || card.value <= 0}
+                  onClick={() => updateLabLevel(card.key, card.value - 1)}
+                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-xs font-bold border border-slate-700 disabled:opacity-40"
+                >
+                  -
+                </button>
+                <input
+                  type="number"
+                  min={0}
+                  max={MAX_LAB_LEVEL}
+                  disabled={card.locked}
+                  value={card.value}
+                  onChange={(e) => {
+                    const parsed = parseInt(e.target.value, 10);
+                    updateLabLevel(card.key, Number.isFinite(parsed) ? parsed : 0);
+                  }}
+                  className="w-full h-7 text-center bg-slate-900 border border-slate-700 rounded-lg text-xs font-mono font-bold text-white focus:outline-none focus:border-blue-500 disabled:opacity-40"
+                />
+                <button
+                  type="button"
+                  disabled={card.locked || card.value >= MAX_LAB_LEVEL}
+                  onClick={() => updateLabLevel(card.key, card.value + 1)}
+                  className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-mono text-xs font-bold border border-slate-700 disabled:opacity-40"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  disabled={card.locked}
+                  onClick={() =>
+                    updateLabLevel(card.key, card.value === MAX_LAB_LEVEL ? 0 : MAX_LAB_LEVEL)
+                  }
+                  className="px-2 h-7 rounded-lg bg-slate-800 hover:bg-blue-500/20 text-[10px] font-mono font-bold text-slate-300 hover:text-blue-300 border border-slate-700 disabled:opacity-40"
+                >
+                  {card.value === MAX_LAB_LEVEL ? '0' : 'MAX'}
+                </button>
+              </div>
+
+              <div className="mt-2 text-[10px] text-slate-500 font-mono truncate" title={card.breakdown}>
+                {card.locked ? '어시스트 슬롯 해금 필요' : card.breakdown}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* 2. 스탯 종류 선택 섹션 (슬롯이 해금된 경우에만 표시) */}

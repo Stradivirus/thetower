@@ -7,7 +7,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, text, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
-from models import BattleMain, BattleDetailV2, MonthlySummary
+from models import BattleMain, BattleMainV2, BattleDetailV2, MonthlySummary
+from parser import parse_number
 from .report_queries import (
     get_recent_reports_query,
     get_history_reports_query,
@@ -196,4 +197,166 @@ async def get_tournament_analysis_reports(
             "enemy_json": (v2_detail.enemy_json or {}) if v2_detail else {},
             "kill_source_json": (v2_detail.kill_source_json or {}) if v2_detail else {},
         })
+    return items
+
+
+def _extract_numeric_by_keywords(
+    data: dict | None,
+    include_keywords: tuple[str, ...],
+    exclude_keywords: tuple[str, ...] = (),
+) -> int:
+    """한/영 다국어 JSON 딕셔너리에서 키워드 매칭으로 게임 수치를 정수 추출합니다."""
+    if not isinstance(data, dict):
+        return 0
+    for key, val in data.items():
+        if not isinstance(key, str):
+            continue
+        low = key.strip().lower().rstrip(":")
+        if any(ex in low for ex in exclude_keywords):
+            continue
+        if any(inc in low for inc in include_keywords):
+            parsed = parse_number(val)
+            if parsed > 0:
+                return int(parsed)
+    return 0
+
+
+async def get_gt_plus_analysis_reports(db: AsyncSession, user_id: int):
+    """
+    골타플(Golden Tower+) + 뎀슬(Damage Slider) 분석 탭 전용 경량 데이터를 조회합니다.
+    - 대용량 damage_json을 제외하고 coin_json / stats_json / kill_source_json만 선택 조회
+    - 골든 콤보 기록(max_golden_combo, best_golden_combo_coins, golden_combo_coins 중 하나 이상 > 0)이 있는 V2 판만 반환
+    """
+    stmt = (
+        select(
+            BattleMain.battle_date,
+            BattleMain.tier,
+            BattleMain.wave,
+            BattleMain.game_time,
+            BattleMain.real_time,
+            BattleMain.coin_earned,
+            BattleMain.coins_per_hour,
+            BattleMain.total_enemies,
+            BattleMain.notes,
+            BattleMain.is_tournament,
+            BattleMainV2.cells_per_hour,
+            BattleMainV2.max_golden_combo,
+            BattleMainV2.best_golden_combo_coins,
+            BattleDetailV2.coin_json,
+            BattleDetailV2.stats_json,
+            BattleDetailV2.kill_source_json,
+        )
+        .join(
+            BattleMainV2,
+            (BattleMain.battle_date == BattleMainV2.battle_date)
+            & (BattleMain.owner_id == BattleMainV2.owner_id),
+        )
+        .outerjoin(
+            BattleDetailV2,
+            (BattleMain.battle_date == BattleDetailV2.battle_date)
+            & (BattleMain.owner_id == BattleDetailV2.owner_id),
+        )
+        .filter(BattleMain.owner_id == user_id)
+        .order_by(BattleMain.battle_date.desc())
+    )
+
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    items = []
+    for row in rows:
+        max_gc = int(row.max_golden_combo or 0)
+        best_gc_coins = int(row.best_golden_combo_coins or 0)
+        coin_json = row.coin_json if isinstance(row.coin_json, dict) else {}
+        stats_json = row.stats_json if isinstance(row.stats_json, dict) else {}
+        kill_source_json = (
+            row.kill_source_json if isinstance(row.kill_source_json, dict) else {}
+        )
+
+        gc_coins = _extract_numeric_by_keywords(
+            coin_json,
+            include_keywords=("골든 콤보", "golden combo"),
+        )
+        if max_gc <= 0 and best_gc_coins <= 0 and gc_coins <= 0:
+            continue
+
+        gt_coins = _extract_numeric_by_keywords(
+            coin_json,
+            include_keywords=("황금 타워", "golden tower"),
+            exclude_keywords=("콤보", "combo"),
+        )
+        wave_skip_coins = _extract_numeric_by_keywords(
+            coin_json,
+            include_keywords=("웨이브 건너뛰기", "웨이브 스킵", "wave skip"),
+        )
+        orb_coins = _extract_numeric_by_keywords(
+            coin_json,
+            include_keywords=("오브", "orb"),
+        )
+        coin_per_wave = _extract_numeric_by_keywords(
+            coin_json,
+            include_keywords=("코인/웨이브", "coins/wave", "coins / wave", "coins from wave"),
+        )
+
+        kill_effects = stats_json.get("kill_effects")
+        if not isinstance(kill_effects, dict):
+            kill_effects = stats_json
+        gt_kills = _extract_numeric_by_keywords(
+            kill_effects,
+            include_keywords=("황금 타워", "golden tower"),
+        )
+        orb_active = _extract_numeric_by_keywords(
+            kill_effects,
+            include_keywords=("오브", "orb"),
+        )
+        bh_active = _extract_numeric_by_keywords(
+            kill_effects,
+            include_keywords=("블랙홀", "black hole"),
+        )
+        dw_active = _extract_numeric_by_keywords(
+            kill_effects,
+            include_keywords=("죽음의 파동", "데스웨이브", "death wave"),
+        )
+        gb_active = _extract_numeric_by_keywords(
+            kill_effects,
+            include_keywords=("황금 봇", "golden bot"),
+        )
+
+        orb_kills = _extract_numeric_by_keywords(
+            kill_source_json,
+            include_keywords=("오브", "orb"),
+        )
+        cl_kills = _extract_numeric_by_keywords(
+            kill_source_json,
+            include_keywords=("연쇄 번개", "chain lightning"),
+        )
+
+        items.append({
+            "battle_date": row.battle_date,
+            "tier": str(row.tier or ""),
+            "wave": int(row.wave or 0),
+            "game_time": str(row.game_time or ""),
+            "real_time": str(row.real_time or ""),
+            "coin_earned": int(row.coin_earned or 0),
+            "coins_per_hour": int(row.coins_per_hour or 0),
+            "total_enemies": int(row.total_enemies or 0),
+            "notes": row.notes,
+            "is_tournament": bool(row.is_tournament),
+            "max_golden_combo": max_gc,
+            "best_golden_combo_coins": best_gc_coins,
+            "golden_combo_coins": gc_coins,
+            "golden_tower_coins": gt_coins,
+            "gt_kills": gt_kills,
+            "cells_per_hour": int(row.cells_per_hour or 0),
+            "wave_skip_coins": wave_skip_coins,
+            "orb_coins": orb_coins,
+            "coin_per_wave": coin_per_wave,
+            "orb_kills": orb_kills,
+            "cl_kills": cl_kills,
+            "orb_active": orb_active,
+            "bh_active": bh_active,
+            "dw_active": dw_active,
+            "gb_active": gb_active,
+        })
+
     return items

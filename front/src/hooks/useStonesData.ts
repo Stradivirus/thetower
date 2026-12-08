@@ -75,8 +75,8 @@ export function useStonesData(token: string | null) {
 
   /** 개별 항목의 진행도를 업데이트하거나(일반 모드), 계획표에 단계를 추가합니다(계획 담기 모드). */
   const updateProgress = (key: string, value: any) => {
-    // 연구소(Lab) 토글은 모드와 무관하게 즉시 반영
-    if (key.endsWith('_on')) {
+    // 연구소(Lab) 토글 및 모듈 효율 연구는 모드와 무관하게 즉시 반영
+    if (key.endsWith('_on') || key.startsWith('module_lab_')) {
       syncProgress({ ...progress, [key]: value });
       return;
     }

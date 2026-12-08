@@ -24,7 +24,8 @@ from .report_read import (
     get_history_view,
     get_reports_by_month,
     get_full_report,
-    get_tournament_analysis_reports
+    get_tournament_analysis_reports,
+    get_gt_plus_analysis_reports
 )
 from .stats import (
     get_weekly_stats,

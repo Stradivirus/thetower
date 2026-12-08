@@ -14,7 +14,8 @@ from schemas import (
     WeeklyTrendResponse,
     MonthlyTrendResponse,
     HistoryViewResponse,
-    TournamentAnalysisItem
+    TournamentAnalysisItem,
+    GtPlusAnalysisItem
 )
 import crud
 from crud import max_wave as max_wave_crud
@@ -198,6 +199,17 @@ async def get_tournament_analysis_api(
     - tier='all' 전달 시 전체 토너먼트 기록 반환
     """
     return await crud.get_tournament_analysis_reports(db, current_user.id, tier_filter=tier)
+
+@router.get("/gt-plus-analysis", response_model=List[GtPlusAnalysisItem])
+async def get_gt_plus_analysis_api(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_or_guest_user)
+):
+    """
+    골타플(Golden Tower+) 분석 탭 전용 경량 데이터를 조회합니다.
+    - 골든 콤보 기록이 있는 V2 전투 기록만 반환 (대용량 damage_json 제외)
+    """
+    return await crud.get_gt_plus_analysis_reports(db, current_user.id)
 
 # =================================================================
 # 3. 상세 조회 및 삭제

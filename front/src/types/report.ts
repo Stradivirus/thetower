@@ -166,3 +166,37 @@ export interface TournamentAnalysisItem {
   enemy_json: Record<string, GameValue>;
   kill_source_json: Record<string, GameValue>;
 }
+
+/**
+ * 골타플(Golden Tower+) 분석 탭 전용 경량 통합 응답 인터페이스
+ */
+export interface GtPlusAnalysisItem {
+  battle_date: string;
+  tier: string;
+  wave: number;
+  game_time: string;
+  real_time: string;
+  coin_earned: number;
+  coins_per_hour: number;
+  total_enemies: number;
+  notes?: string | null;
+  is_tournament: boolean;
+
+  max_golden_combo: number;
+  best_golden_combo_coins: number;
+  golden_combo_coins: number;
+  golden_tower_coins: number;
+  gt_kills: number;
+
+  // 뎀슬(Damage Slider) 연동 분석용 경량 확장 필드
+  cells_per_hour?: number;
+  wave_skip_coins?: number;
+  orb_coins?: number;
+  coin_per_wave?: number;
+  orb_kills?: number;
+  cl_kills?: number;
+  orb_active?: number;
+  bh_active?: number;
+  dw_active?: number;
+  gb_active?: number;
+}

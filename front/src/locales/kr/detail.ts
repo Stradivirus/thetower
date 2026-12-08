@@ -16,11 +16,9 @@ export const DETAIL = {
   NOTE_PLACEHOLDER: "메모를 입력하세요 (예: 신규 모듈 테스트)",
   BTN_TOURNAMENT: "토너",
   
-  // 테스트 섹션
-  LBL_TEST: "테스트",
-  BTN_CARD: "카드",
-  BTN_WORKSHOP: "워크샵",
-  BTN_MODULE: "모듈",
+  // 뎀슬(Damage Slider) 섹션
+  LBL_DAMAGE_SLIDER: "뎀슬",
+  BTN_SLIDER_ALL: "0~35",
 
   // 불협화음 섹션
   LBL_DISSONANT: "불협화음",

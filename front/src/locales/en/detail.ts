@@ -16,11 +16,9 @@ export const DETAIL = {
   NOTE_PLACEHOLDER: "Enter a note (e.g., New Module Test)",
   BTN_TOURNAMENT: "Tournament",
 
-  // Test Section
-  LBL_TEST: "Test",
-  BTN_CARD: "Card",
-  BTN_WORKSHOP: "Workshop",
-  BTN_MODULE: "Module",
+  // Damage Slider Section
+  LBL_DAMAGE_SLIDER: "Slider",
+  BTN_SLIDER_ALL: "0~35",
 
   // Dissonant Section
   LBL_DISSONANT: "Dissonant",

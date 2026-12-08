@@ -176,8 +176,13 @@ export function useTabStones(progress: Record<string, any>): Record<string, numb
       unlock += synchLevel * 1500;
     }
 
-    // 5. 모듈 효율 강화(Main/Sub) 비용 합산
-    const efficiencyKeys = Object.keys(progress).filter(key => key.startsWith('module_') && !key.startsWith('module_unlock_'));
+    // 5. 모듈 효율 강화(Main/Sub) 비용 합산 (연구 키 module_lab_* 제외)
+    const efficiencyKeys = Object.keys(progress).filter(
+      key =>
+        key.startsWith('module_') &&
+        !key.startsWith('module_unlock_') &&
+        !key.startsWith('module_lab_')
+    );
     
     efficiencyKeys.forEach(key => {
       let level = progress[key] || 0;

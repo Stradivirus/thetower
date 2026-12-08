@@ -154,19 +154,34 @@ export default function ReportInputModal({ onClose }: Props) {
     }
   };
 
-  // 포스트잇(퀵 메모) 클릭 시: 토너 선택 시 isTournament 자동 체크 + 메모 채운 뒤 포커스 이동
+  // 포스트잇(퀵 메모) 클릭 시: 토너 선택 시 isTournament 자동 체크, 뎀슬은 기존 메모 유지하며 태그 교체/추가
   const handleQuickNote = (noteValue: string) => {
     const isTournNote =
       noteValue === Text.BTN_TOURNAMENT ||
       noteValue.includes('토너') ||
       noteValue.toLowerCase().includes('tourney') ||
       noteValue.toLowerCase().includes('tournament');
+    const isSliderNote = /^뎀슬\s*\d{1,2}$/.test(noteValue.trim());
+
     setSlots((prev) =>
-      prev.map((slot, idx) =>
-        idx === activeIndex
-          ? { ...slot, notes: noteValue, isTournament: isTournNote, saved: false }
-          : slot
-      )
+      prev.map((slot, idx) => {
+        if (idx !== activeIndex) return slot;
+
+        let nextNotes = noteValue;
+        if (isSliderNote) {
+          const existing = slot.notes.trim();
+          const sliderPattern = /(?:뎀슬|damage\s*slider|ds|sl)\s*[-:]?\s*\d{1,2}/i;
+          if (!existing || existing === Text.BTN_TOURNAMENT) {
+            nextNotes = noteValue;
+          } else if (sliderPattern.test(existing)) {
+            nextNotes = existing.replace(sliderPattern, noteValue);
+          } else {
+            nextNotes = `${noteValue} ${existing}`;
+          }
+        }
+
+        return { ...slot, notes: nextNotes, isTournament: isTournNote, saved: false };
+      })
     );
     notesInputRefs.current[activeIndex]?.focus();
   };

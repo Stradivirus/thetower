@@ -201,8 +201,8 @@ export function evaluateStonePlan(realProgress: Record<string, any>, plan: Stone
         simProgress[key] = toLv;
       }
     }
-    // 7. 모듈 효율 강화 (module_{type}_{main|sub}, 항상 +1 레벨씩 단일 단계로 평가)
-    else if (key.startsWith('module_')) {
+    // 7. 모듈 효율 강화 (module_{type}_{main|sub}, 항상 +1 레벨씩 단일 단계로 평가, 연구 키 제외)
+    else if (key.startsWith('module_') && !key.startsWith('module_lab_')) {
       const parts = key.split('_'); // ['module', slotId, statType]
       const slotId = parts[1] || '';
       const statType = parts[2] || 'main';
