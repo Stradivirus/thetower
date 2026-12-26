@@ -7,12 +7,14 @@ import { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
 import { User, Eye } from 'lucide-react';
 import ReportInputModal from './components/Layout/ReportInput/ReportInputModal';
+import DatSyncModal from './components/Modal/DatSyncModal';
 import AuthModal from './components/Auth/AuthModal';
 import NavBar from './components/Layout/NavBar';
 import { GameDataProvider } from './contexts/GameDataContext';
 import { StatsCacheProvider } from './contexts/StatsCacheContext';
 import { ReportProvider } from './contexts/ReportContext';
 import SupportButton from './components/Layout/SupportButton';
+import { useAutoDatSync, type AutoSyncState } from './hooks/useAutoDatSync';
 import { T } from './locales';
 
 // 지연 로딩을 위한 위젯 및 페이지 컴포넌트 임포트
@@ -68,8 +70,125 @@ const ReportDetailWrapper = ({ canView }: { canView: boolean }) => {
   return <ReportDetail battleDate={date || ""} onBack={() => navigate(-1)} />;
 };
 
+interface AppShellProps {
+  token: string | null;
+  isGuest: boolean;
+  canView: boolean;
+  isReportModalOpen: boolean;
+  isDatSyncModalOpen: boolean;
+  isAuthModalOpen: boolean;
+  setIsReportModalOpen: (v: boolean) => void;
+  setIsDatSyncModalOpen: (v: boolean) => void;
+  setIsAuthModalOpen: (v: boolean) => void;
+  handleLogout: () => void;
+  handleLoginSuccess: (accessToken: string) => void;
+  handleBrowse: () => void;
+}
+
+function AppShell({
+  token,
+  isGuest,
+  canView,
+  isReportModalOpen,
+  isDatSyncModalOpen,
+  isAuthModalOpen,
+  setIsReportModalOpen,
+  setIsDatSyncModalOpen,
+  setIsAuthModalOpen,
+  handleLogout,
+  handleLoginSuccess,
+  handleBrowse,
+}: AppShellProps) {
+  const autoSyncState: AutoSyncState = useAutoDatSync(token);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-200 font-sans selection:bg-blue-500/30">
+      <NavBar 
+        token={token} 
+        isGuest={isGuest}
+        isModalOpen={isReportModalOpen || isDatSyncModalOpen || isAuthModalOpen}
+        onLogout={handleLogout} 
+        onOpenAuth={() => setIsAuthModalOpen(true)}
+        onOpenReport={() => setIsReportModalOpen(true)}
+        onOpenDatSync={() => setIsDatSyncModalOpen(true)}
+      />
+
+      {/* 티어 기록 위젯 (상단 고정) */}
+      <TierRecordWidget
+        onOpenReport={() => setIsReportModalOpen(true)}
+        onOpenDatSync={() => setIsDatSyncModalOpen(true)}
+        autoSyncState={autoSyncState}
+      />
+
+      <main className="max-w-[1200px] mx-auto px-4 md:px-6 py-8">
+        <Suspense fallback={<LoadingFallback />}>
+          <Routes>
+            {/* 메인 대시보드 */}
+            <Route path="/" element={
+              canView ? (
+                <MainPage />
+              ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
+            } />
+
+            {/* 전투 심층 분석 (토너 분석 / 골타플 분석) */}
+            <Route path="/analysis" element={
+              canView ? (
+                <AnalysisPage />
+              ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
+            } />
+
+            {/* 기록 보관소 */}
+            <Route path="/history" element={
+              canView ? (
+                <HistoryPage /> 
+              ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
+            } />
+
+            {/* 모듈 관리 */}
+            <Route path="/modules" element={<ModulesInfoPage />} />
+
+            {/* 스톤 계산기 */}
+            <Route path="/stones" element={
+              <StonesPage token={token} />
+            } />
+
+            {/* 리포트 상세 페이지 */}
+            <Route path="/report/:date" element={<ReportDetailWrapper canView={canView} />} />
+          </Routes>
+        </Suspense>
+      </main>
+
+      {/* 리포트 입력 모달 */}
+      {isReportModalOpen && token && (
+        <ReportInputModal onClose={() => setIsReportModalOpen(false)} />
+      )}
+
+      {/* playerInfo.dat Google Drive / 파일 동기화 모달 */}
+      {isDatSyncModalOpen && token && (
+        <DatSyncModal
+          onClose={() => setIsDatSyncModalOpen(false)}
+          autoSyncState={autoSyncState}
+        />
+      )}
+
+      {/* 인증(로그인/회원가입) 모달 */}
+      {isAuthModalOpen && (
+        <AuthModal
+          onClose={() => setIsAuthModalOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+          onBrowse={handleBrowse}
+        />
+      )}
+      
+      {/* 고객 지원(문의하기) 버튼 */}
+      <SupportButton />
+    </div>
+  );
+}
+
 export default function App() {
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isDatSyncModalOpen, setIsDatSyncModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   
   // 로컬 스토리지에서 토큰 로드 및 세션 스토리지에서 둘러보기 모드 로드
@@ -131,75 +250,20 @@ export default function App() {
       <GameDataProvider token={token} isGuest={isGuest}>
         <StatsCacheProvider authKey={`${token || ''}_${isGuest}`}>
           <ReportProvider token={token} isGuest={isGuest}>
-            <div className="min-h-screen bg-slate-950 text-slate-200 font-sans selection:bg-blue-500/30">
-              
-              <NavBar 
-                token={token} 
-                isGuest={isGuest}
-                isModalOpen={isReportModalOpen || isAuthModalOpen}
-                onLogout={handleLogout} 
-                onOpenAuth={() => setIsAuthModalOpen(true)}
-                onOpenReport={() => setIsReportModalOpen(true)}
-              />
-
-              {/* 티어 기록 위젯 (상단 고정) */}
-              <TierRecordWidget />
-
-              <main className="max-w-6xl mx-auto px-4 md:px-6 py-8">
-                <Suspense fallback={<LoadingFallback />}>
-                  <Routes>
-                    {/* 메인 대시보드 */}
-                    <Route path="/" element={
-                      canView ? (
-                        <MainPage />
-                      ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
-                    } />
-
-                    {/* 전투 심층 분석 (토너 분석 / 골타플 분석) */}
-                    <Route path="/analysis" element={
-                      canView ? (
-                        <AnalysisPage />
-                      ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
-                    } />
-
-                    {/* 기록 보관소 */}
-                    <Route path="/history" element={
-                      canView ? (
-                        <HistoryPage /> 
-                      ) : <LoginRequired onOpenAuth={() => setIsAuthModalOpen(true)} onBrowse={handleBrowse} />
-                    } />
-
-                    {/* 모듈 관리 */}
-                    <Route path="/modules" element={<ModulesInfoPage />} />
-
-                    {/* 스톤 계산기 */}
-                    <Route path="/stones" element={
-                      <StonesPage token={token} />
-                    } />
-
-                    {/* 리포트 상세 페이지 */}
-                    <Route path="/report/:date" element={<ReportDetailWrapper canView={canView} />} />
-                  </Routes>
-                </Suspense>
-              </main>
-
-              {/* 리포트 입력 모달 */}
-              {isReportModalOpen && token && (
-                <ReportInputModal onClose={() => setIsReportModalOpen(false)} />
-              )}
-
-              {/* 인증(로그인/회원가입) 모달 */}
-              {isAuthModalOpen && (
-                <AuthModal
-                  onClose={() => setIsAuthModalOpen(false)}
-                  onLoginSuccess={handleLoginSuccess}
-                  onBrowse={handleBrowse}
-                />
-              )}
-              
-              {/* 고객 지원(문의하기) 버튼 */}
-              <SupportButton />
-            </div>
+            <AppShell
+              token={token}
+              isGuest={isGuest}
+              canView={canView}
+              isReportModalOpen={isReportModalOpen}
+              isDatSyncModalOpen={isDatSyncModalOpen}
+              isAuthModalOpen={isAuthModalOpen}
+              setIsReportModalOpen={setIsReportModalOpen}
+              setIsDatSyncModalOpen={setIsDatSyncModalOpen}
+              setIsAuthModalOpen={setIsAuthModalOpen}
+              handleLogout={handleLogout}
+              handleLoginSuccess={handleLoginSuccess}
+              handleBrowse={handleBrowse}
+            />
           </ReportProvider>
         </StatsCacheProvider>
       </GameDataProvider>

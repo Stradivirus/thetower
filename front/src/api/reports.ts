@@ -211,3 +211,92 @@ export const updateTournamentFlag = async (
   }
   return response.json();
 };
+
+// --- playerInfo.dat 배치 동기화 타입 및 API ---
+export interface DatSyncReportItem {
+  battle_date: string;
+  tier: string;
+  wave: number;
+  is_tournament: boolean;
+  game_time: string;
+  real_time: string;
+  coin_earned: number;
+  coins_per_hour: number;
+  cells_earned: number;
+  reroll_shards_earned: number;
+  best_coins_per_minute?: number;
+  killer: string;
+  damage_dealt: string;
+  damage_taken: string;
+  total_enemies: number;
+  death_wave_kills: number;
+  spotlight_kills: number;
+  golden_bot_kills: number;
+  top_damages: string[];
+  notes?: string | null;
+  cells_per_hour?: number;
+  max_wave_skip?: number;
+  best_skip_coins?: number;
+  best_skip_cells?: number;
+  max_smart_missile_stack?: number;
+  max_golden_combo?: number;
+  best_golden_combo_coins?: number;
+  max_inner_mine_charge?: number;
+  golden_combo_coins?: number;
+  golden_tower_coins?: number;
+  wave_skip_coins?: number;
+  orb_coins?: number;
+  coin_per_wave?: number;
+  gt_kills?: number;
+  orb_kills?: number;
+  cl_kills?: number;
+  orb_active?: number;
+  bh_active?: number;
+  damage_json: Record<string, any>;
+  utility_json: Record<string, any>;
+  stats_json: Record<string, any>;
+  enemy_json: Record<string, any>;
+  coin_json: Record<string, any>;
+  currency_json: Record<string, any>;
+  kill_source_json: Record<string, any>;
+}
+
+export interface DatSyncRequest {
+  reports: DatSyncReportItem[];
+  highest_waves: Record<number, number>;
+  dry_run?: boolean;
+}
+
+export interface DatSyncSkippedItem {
+  battle_date: string;
+  tier: string;
+  wave: number;
+  reason: string;
+}
+
+export interface DatSyncResponse {
+  dry_run: boolean;
+  total_received: number;
+  inserted_count: number;
+  skipped_count: number;
+  tier_updated_count: number;
+  inserted_dates: string[];
+  skipped_items: DatSyncSkippedItem[];
+}
+
+/**
+ * playerInfo.dat에서 추출한 전투 기록 및 티어 최고 기록을 일괄 동기화(또는 dry_run 미리보기)합니다.
+ */
+export const syncDatReports = async (payload: DatSyncRequest): Promise<DatSyncResponse> => {
+  const response = await fetchWithAuth(`${REPORTS_URL}/sync-dat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Failed to sync .dat reports');
+  }
+  return response.json();
+};

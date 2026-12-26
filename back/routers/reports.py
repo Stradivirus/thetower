@@ -15,7 +15,9 @@ from schemas import (
     MonthlyTrendResponse,
     HistoryViewResponse,
     TournamentAnalysisItem,
-    GtPlusAnalysisItem
+    GtPlusAnalysisItem,
+    DatSyncRequest,
+    DatSyncResponse
 )
 import crud
 from crud import max_wave as max_wave_crud
@@ -114,6 +116,35 @@ async def create_report(
         raise
     except Exception as e:
         print(f"Report Creation Error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/sync-dat", response_model=DatSyncResponse)
+async def sync_dat_reports(
+    payload: DatSyncRequest,
+    background_tasks: BackgroundTasks = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    playerInfo.dat에서 파싱된 전투 기록(battleHistory) 및 티어 최고 기록을 일괄 동기화합니다.
+    - dry_run=True 시 DB를 수정하지 않고 신규/중복 건수만 미리 계산하여 반환합니다.
+    - ±2분 동일 티어/웨이브 및 ±24시간 기기 시간대 차이(동일 티어/웨이브/실시간) 중복을 자동 방지합니다.
+    """
+    try:
+        report_dicts = [item.model_dump() for item in payload.reports]
+        result = await crud.sync_dat_battle_records(
+            db=db,
+            user_id=current_user.id,
+            reports=report_dicts,
+            highest_waves=payload.highest_waves,
+            dry_run=payload.dry_run,
+        )
+        if not payload.dry_run and result.get("inserted_count", 0) > 0 and background_tasks:
+            background_tasks.add_task(_notify_milestone_in_background)
+        return result
+    except Exception as e:
+        print(f"Dat Sync Error: {e}")
         raise HTTPException(status_code=400, detail=str(e))
 
 # =================================================================

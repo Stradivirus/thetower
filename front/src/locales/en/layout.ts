@@ -6,6 +6,7 @@ export const LAYOUT = {
     MODULE: "Module",
     STONE: "Stone",
     ADD: "Add",
+    DAT_SYNC: "Sync",
     LOGIN: "Login",
     LOGOUT: "Logout",
     GUEST_BADGE: "Browsing",

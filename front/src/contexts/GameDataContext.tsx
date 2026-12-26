@@ -7,6 +7,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import type { ReactNode } from 'react';
 import { fetchProgress } from '../api/progress';
 import { fetchModules } from '../api/modules';
+import { normalizeLoadedModulesPayload } from '../utils/moduleDataUtils';
 import type { UserProgress, UserModules } from '../types/gameData';
 
 /** 
@@ -68,10 +69,14 @@ export function GameDataProvider({ children, token, isGuest = false }: ProviderP
       }
 
       if (modulesData) {
+        const normalized = normalizeLoadedModulesPayload(
+          modulesData.inventory_json || {},
+          modulesData.equipped_json || {}
+        );
         // 장착된 모듈과 인벤토리를 병합하여 관리하기 쉬운 형태로 변환
-        const mergedModules: any = { ...(modulesData.equipped_json || {}) };
+        const mergedModules: any = { ...(normalized.equipped_json || {}) };
         
-        const inventory = modulesData.inventory_json || {};
+        const inventory = normalized.inventory_json || {};
         Object.entries(inventory).forEach(([name, data]: [string, any]) => {
             // 인벤토리 아이템은 'owned_' 접두사를 붙여 저장
             mergedModules[`owned_${name}`] = data; 

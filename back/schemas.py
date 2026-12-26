@@ -315,3 +315,89 @@ class GtPlusAnalysisItem(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# =================================================================
+# playerInfo.dat 배치 동기화 스키마
+# =================================================================
+
+class DatSyncReportItem(BaseModel):
+    """playerInfo.dat battleHistory 1건의 V2 포맷 동기화 항목"""
+    battle_date: str
+    tier: str
+    wave: int
+    is_tournament: bool = False
+    game_time: str = ""
+    real_time: str = ""
+
+    coin_earned: int = 0
+    coins_per_hour: int = 0
+    cells_earned: int = 0
+    reroll_shards_earned: int = 0
+    best_coins_per_minute: Optional[int] = 0
+
+    killer: str = ""
+    damage_dealt: str = "0"
+    damage_taken: str = "0"
+
+    total_enemies: int = 0
+    death_wave_kills: int = 0
+    spotlight_kills: int = 0
+    golden_bot_kills: int = 0
+
+    top_damages: List[str] = []
+    notes: Optional[str] = None
+
+    # BattleMainV2 지표
+    cells_per_hour: Optional[int] = 0
+    max_wave_skip: Optional[int] = 0
+    best_skip_coins: Optional[int] = 0
+    best_skip_cells: Optional[int] = 0
+    max_smart_missile_stack: Optional[int] = 0
+    max_golden_combo: Optional[int] = 0
+    best_golden_combo_coins: Optional[int] = 0
+    max_inner_mine_charge: Optional[int] = 0
+
+    golden_combo_coins: Optional[int] = 0
+    golden_tower_coins: Optional[int] = 0
+    wave_skip_coins: Optional[int] = 0
+    orb_coins: Optional[int] = 0
+    coin_per_wave: Optional[int] = 0
+    gt_kills: Optional[int] = 0
+    orb_kills: Optional[int] = 0
+    cl_kills: Optional[int] = 0
+    orb_active: Optional[int] = 0
+    bh_active: Optional[int] = 0
+
+    # BattleDetailV2 JSON
+    damage_json: Dict[str, Any] = {}
+    utility_json: Dict[str, Any] = {}
+    stats_json: Dict[str, Any] = {}
+    enemy_json: Dict[str, Any] = {}
+    coin_json: Dict[str, Any] = {}
+    currency_json: Dict[str, Any] = {}
+    kill_source_json: Dict[str, Any] = {}
+
+
+class DatSyncRequest(BaseModel):
+    """playerInfo.dat 전투/티어 일괄 동기화 요청"""
+    reports: List[DatSyncReportItem] = []
+    highest_waves: Dict[int, int] = {}
+    dry_run: bool = False
+
+
+class DatSyncSkippedItem(BaseModel):
+    battle_date: str
+    tier: str
+    wave: int
+    reason: str
+
+
+class DatSyncResponse(BaseModel):
+    dry_run: bool
+    total_received: int
+    inserted_count: int
+    skipped_count: int
+    tier_updated_count: int
+    inserted_dates: List[str] = []
+    skipped_items: List[DatSyncSkippedItem] = []

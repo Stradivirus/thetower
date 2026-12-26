@@ -5,6 +5,66 @@
  */
 import type { ModulePresetsMap } from '../types/gameData';
 
+export const LEGACY_MODULE_NAME_MAP: Record<string, string> = {
+  '증폭 공격': '증폭 일격',
+  '원시 붕괴': '태고의 붕괴',
+  '무한대 임계값': '무한 임계값',
+};
+
+export const normalizeModuleName = (name: string): string => {
+  return LEGACY_MODULE_NAME_MAP[name] || name;
+};
+
+/**
+ * [헬퍼] DB에서 불러온 모듈 JSON(inventory_json / equipped_json)의 구버전 모듈명을 공식 명칭으로 자동 보정합니다.
+ */
+export const normalizeLoadedModulesPayload = (
+  inventoryJson: Record<string, any> = {},
+  equippedJson: Record<string, any> = {}
+) => {
+  const normalizedInventory: Record<string, any> = {};
+  Object.entries(inventoryJson || {}).forEach(([name, data]) => {
+    const nextName = normalizeModuleName(name);
+    // 이미 신규 명칭 키가 존재하면 신규 명칭 우선 유지
+    if (!normalizedInventory[nextName] || nextName === name) {
+      normalizedInventory[nextName] = data;
+    }
+  });
+
+  const normalizedEquipped: Record<string, any> = { ...(equippedJson || {}) };
+  EQUIPPED_SLOT_KEYS.forEach((slotKey) => {
+    const slotVal = normalizedEquipped[slotKey];
+    if (slotVal && typeof slotVal === 'object' && typeof slotVal.name === 'string') {
+      normalizedEquipped[slotKey] = {
+        ...slotVal,
+        name: normalizeModuleName(slotVal.name),
+      };
+    }
+  });
+
+  if (normalizedEquipped.presets && typeof normalizedEquipped.presets === 'object') {
+    const nextPresets: Record<string, any> = {};
+    Object.entries(normalizedEquipped.presets).forEach(([presetId, preset]: [string, any]) => {
+      if (preset && typeof preset === 'object' && preset.slots && typeof preset.slots === 'object') {
+        const nextSlots: Record<string, any> = {};
+        Object.entries(preset.slots).forEach(([sKey, sVal]: [string, any]) => {
+          if (sVal && typeof sVal === 'object' && typeof sVal.name === 'string') {
+            nextSlots[sKey] = { ...sVal, name: normalizeModuleName(sVal.name) };
+          } else {
+            nextSlots[sKey] = sVal;
+          }
+        });
+        nextPresets[presetId] = { ...preset, slots: nextSlots };
+      } else {
+        nextPresets[presetId] = preset;
+      }
+    });
+    normalizedEquipped.presets = nextPresets;
+  }
+
+  return { inventory_json: normalizedInventory, equipped_json: normalizedEquipped };
+};
+
 export const EQUIPPED_SLOT_KEYS = [
   'equipped_cannon_main', 'equipped_cannon_sub',
   'equipped_armor_main', 'equipped_armor_sub',

@@ -15,7 +15,8 @@ from .report import (
     create_battle_record,
     delete_battle_record,
     update_battle_memo,
-    update_battle_tournament
+    update_battle_tournament,
+    sync_dat_battle_records
 )
 from .report_read import (
     count_reports,

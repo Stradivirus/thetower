@@ -5,7 +5,7 @@
  */
 import { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Plus, Triangle, Archive, LayoutGrid, LogIn, LogOut, Box, Languages, Eye, BarChart3 } from 'lucide-react';
+import { Plus, Triangle, Archive, LayoutGrid, LogIn, LogOut, Box, Languages, Eye, BarChart3, Cloud } from 'lucide-react';
 import { T, CURRENT_LANG, toggleLanguage } from '../../locales'; 
 
 interface NavBarProps {
@@ -15,9 +15,10 @@ interface NavBarProps {
   onLogout: () => void;      // 로그아웃 핸들러
   onOpenAuth: () => void;    // 로그인 모달 오픈 핸들러
   onOpenReport: () => void;  // 리포트 입력 모달 오픈 핸들러
+  onOpenDatSync: () => void; // .dat Google Drive 동기화 모달 오픈 핸들러
 }
 
-export default function NavBar({ token, isGuest = false, isModalOpen = false, onLogout, onOpenAuth, onOpenReport }: NavBarProps) {
+export default function NavBar({ token, isGuest = false, isModalOpen = false, onLogout, onOpenAuth, onOpenReport, onOpenDatSync }: NavBarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const currentPath = location.pathname;
@@ -63,7 +64,7 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
    * @param colorClass 활성화 시 적용할 색상 클래스
    */
   const navBtnClass = (path: string, colorClass: string) => 
-    `flex items-center gap-2 px-2 md:px-4 py-2 rounded-full text-sm font-medium transition-all border ${
+    `flex items-center gap-1.5 px-2.5 md:px-3.5 py-2 rounded-full text-sm font-medium whitespace-nowrap shrink-0 transition-all border ${
       currentPath === path 
       ? `${colorClass}` 
       : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white'
@@ -71,17 +72,17 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
 
   return (
     <nav className="border-b border-slate-800 bg-slate-950/50 backdrop-blur-sm sticky top-0 z-20">
-      <div className="max-w-6xl mx-auto px-4 md:px-6 py-2 md:py-0 md:h-16 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+      <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-2 md:py-0 md:h-16 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         {/* 1줄째: 로고 + (모바일) 메인 내비 */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 shrink-0">
           <div
-            className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+            className="flex items-center gap-2.5 cursor-pointer hover:opacity-80 transition-opacity shrink-0"
             onClick={() => navigate('/')}
           >
-            <div className="w-8 h-8 bg-gradient-to-tr from-blue-600 to-purple-600 rounded-lg flex items-center justify-center font-bold text-white shadow-lg shadow-blue-500/20">
+            <div className="w-8 h-8 bg-gradient-to-tr from-blue-600 to-purple-600 rounded-lg flex items-center justify-center font-bold text-white shadow-lg shadow-blue-500/20 shrink-0">
               T
             </div>
-            <span className="font-bold text-xl tracking-tight text-white hidden sm:block">
+            <span className="font-bold text-xl tracking-tight text-white hidden sm:block whitespace-nowrap">
               The Tower <span className="text-slate-500 text-base font-normal">Analytics</span>
             </span>
           </div>
@@ -130,11 +131,11 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
           </div>
 
           {/* 데스크톱용 우측 액션 (언어 + 로그인) */}
-          <div className="hidden md:flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-2 shrink-0">
             {/* 다국어 변환 버튼 */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold transition-all border bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 transition-all border bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-white"
               title={CURRENT_LANG === 'KR' ? 'Switch to English' : '한국어로 변경'}
             >
               <Languages size={14} />
@@ -170,7 +171,7 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
 
         {/* 2줄째: 메인 내비 + 액션들 */}
         {/* 데스크톱 레이아웃 */}
-        <div className="hidden md:flex items-center gap-2 md:gap-3">
+        <div className="hidden md:flex items-center gap-2 shrink-0">
           <button
             onClick={() => navigate('/')}
             className={navBtnClass('/', 'bg-blue-500/10 text-blue-400 border-blue-500/50')}
@@ -225,20 +226,6 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
               C
             </span>
           </button>
-
-          {token && (
-            <button
-              onClick={onOpenReport}
-              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-3 md:px-4 py-2 rounded-full text-sm font-medium transition-all shadow-lg shadow-blue-600/20 ml-2"
-              title={`${Text.ADD} (V)`}
-            >
-              <Plus size={16} />
-              <span className="hidden md:inline">{Text.ADD}</span>
-              <span className="hidden md:inline text-[11px] font-mono bg-blue-700/80 px-1.5 py-0.5 rounded text-blue-100 border border-blue-400/30 leading-none">
-                V
-              </span>
-            </button>
-          )}
         </div>
 
         {/* 모바일 레이아웃: 2줄 구조 (2줄째는 액션 영역만) */}
@@ -246,13 +233,22 @@ export default function NavBar({ token, isGuest = false, isModalOpen = false, on
           {/* 액션 버튼 줄: 기록 추가 + 언어 + 로그인 */}
           <div className="flex items-center justify-between gap-2">
             {token ? (
-              <button
-                onClick={onOpenReport}
-                className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-full text-sm font-medium transition-all shadow-lg shadow-blue-600/20"
-              >
-                <Plus size={16} />
-                <span className="text-xs">{Text.ADD}</span>
-              </button>
+              <div className="flex-1 flex items-center gap-1.5">
+                <button
+                  onClick={onOpenDatSync}
+                  className="flex items-center justify-center gap-1.5 bg-emerald-600/90 hover:bg-emerald-500 text-white px-3 py-2 rounded-full text-sm font-medium transition-all shadow-lg shadow-emerald-600/20"
+                >
+                  <Cloud size={15} />
+                  <span className="text-xs">{Text.DAT_SYNC}</span>
+                </button>
+                <button
+                  onClick={onOpenReport}
+                  className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-full text-sm font-medium transition-all shadow-lg shadow-blue-600/20"
+                >
+                  <Plus size={16} />
+                  <span className="text-xs">{Text.ADD}</span>
+                </button>
+              </div>
             ) : isGuest ? (
               <span className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 select-none">
                 <Eye size={14} /> {Text.GUEST_BADGE}

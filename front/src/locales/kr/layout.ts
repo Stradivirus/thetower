@@ -6,6 +6,7 @@ export const LAYOUT = {
     MODULE: "모듈",
     STONE: "스톤",
     ADD: "추가",
+    DAT_SYNC: "동기화",
     LOGIN: "로그인",
     LOGOUT: "로그아웃", // 툴팁용
     GUEST_BADGE: "둘러보기 중",

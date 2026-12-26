@@ -7,7 +7,8 @@ import React from 'react';
 import { Zap, Skull, Coins } from 'lucide-react';
 import type { BattleMain } from '../../types/report'; 
 import { formatNumber, formatTimeOnly, parseDurationToHours } from '../../utils/format';
-import { T } from '../../locales'; 
+import { T } from '../../locales';
+import QuickMemoPopover from './QuickMemoPopover';
 
 interface Props {
   report: BattleMain;                   // 표시할 리포트 데이터
@@ -137,14 +138,12 @@ const ReportListItem = React.memo<Props>(({ report, onSelectReport }) => {
               </div>
           </div>
           
-          {/* 메모 섹션 (존재 시에만) */}
-          {report.notes && (
-             <div className="mt-2 flex justify-end">
-                 <div className="bg-blue-500/10 border border-blue-500/30 px-2 py-0.5 rounded text-[10px] text-blue-300 truncate max-w-full inline-block">
-                    {report.notes}
-                 </div>
-             </div>
-          )}
+          {/* 메모 섹션 (인라인 빠른 편집 지원) */}
+          <div className="mt-2 flex justify-end">
+            <div className="max-w-full">
+              <QuickMemoPopover battleDate={report.battle_date} notes={report.notes} compact />
+            </div>
+          </div>
       </div>
     </div>
   );
@@ -248,15 +247,9 @@ const ReportListItem = React.memo<Props>(({ report, onSelectReport }) => {
         </div>
       </div>
 
-      {/* 메모 표시 영역 (col-2) */}
+      {/* 메모 표시 및 인라인 빠른 편집 영역 (col-2) */}
       <div className="col-span-2 flex justify-center items-center px-1 border-l border-slate-800/50 h-full">
-          {report.notes ? (
-            <div className="bg-blue-500/10 border border-blue-500/30 px-2 py-1 rounded text-[10px] text-blue-300 truncate w-full text-center cursor-help" title={report.notes}>
-              {report.notes}
-            </div>
-          ) : (
-            <span className="text-slate-800 text-xs">-</span>
-          )}
+        <QuickMemoPopover battleDate={report.battle_date} notes={report.notes} />
       </div>
     </div>
   );

@@ -8,7 +8,8 @@ import { Zap, Layers, ChevronDown, ChevronUp, Clock } from 'lucide-react';
 import type { BattleMain } from '../../types/report';
 import { formatNumber, formatDateHeader, parseDurationToHours } from '../../utils/format'; 
 import ReportListItem from './ReportListItem'; 
-import { T } from '../../locales'; 
+import { T } from '../../locales';
+import { useGameData } from '../../contexts/GameDataContext';
 
 interface Props {
   reports: BattleMain[];               // 표시할 리포트 목록
@@ -21,6 +22,7 @@ export default function ReportList({ reports, onSelectReport, hideHeader = false
   // 날짜별 그룹의 확장 상태 관리
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
   const Text = T.main.LIST;
+  const { isLoggedIn } = useGameData();
 
   /** 그룹 접기/펼치기 토글 */
   const toggleDate = (dateKey: string) => {
@@ -60,7 +62,12 @@ export default function ReportList({ reports, onSelectReport, hideHeader = false
           <div className="col-span-2 text-left pl-4">
             <span className="text-xs font-bold text-rose-400">{Text.COL_DMG}</span>
           </div>
-          <div className="col-span-2 text-xs font-bold text-slate-400">{Text.COL_MEMO}</div>
+          <div className="col-span-2 text-xs font-bold text-slate-400">
+            {Text.COL_MEMO}
+            {isLoggedIn && (
+              <span className="ml-1 text-[10px] font-normal text-blue-400/80">(클릭 편집)</span>
+            )}
+          </div>
         </div>
       )}
 
