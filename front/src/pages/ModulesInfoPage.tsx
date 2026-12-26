@@ -9,6 +9,8 @@ import ModuleColumn from '../components/Modules/ModuleColumn';
 import ModuleHeader from '../components/Modules/ModuleHeader';
 import ModulePresetBar from '../components/Modules/ModulePresetBar';
 import ModuleDetailModal from '../components/Modules/ModuleDetailModal';
+import ModulePullPredictor from '../components/Modules/ModulePullPredictor';
+import ModuleSubstatsTable from '../components/Modules/ModuleSubstatsTable';
 import { useModulesData } from '../hooks/useModulesData';
 
 export default function ModulesInfoPage() {
@@ -49,28 +51,36 @@ export default function ModulesInfoPage() {
         setViewMode={setViewMode}
       />
 
-      {/* 모듈 프리셋 선택 및 이름 변경 바 */}
-      <ModulePresetBar
-        activePresetId={activePresetId}
-        presets={presets}
-        onSelectPreset={handleSelectPreset}
-        onRenamePreset={handleRenamePreset}
-        disabled={isSaving}
-      />
-
-      {/* 모듈 목록 표시 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mt-4 items-start">
-        {MODULE_TYPES.map(type => (
-          <ModuleColumn 
-            key={type.id}
-            moduleType={type}
-            modules={modules}
-            progress={progress}
-            onModuleClick={handleModuleClick} 
-            viewMode={viewMode}
+      {viewMode === 'predict' ? (
+        <ModulePullPredictor />
+      ) : viewMode === 'substats' ? (
+        <ModuleSubstatsTable />
+      ) : (
+        <>
+          {/* 모듈 프리셋 선택 및 이름 변경 바 */}
+          <ModulePresetBar
+            activePresetId={activePresetId}
+            presets={presets}
+            onSelectPreset={handleSelectPreset}
+            onRenamePreset={handleRenamePreset}
+            disabled={isSaving}
           />
-        ))}
-      </div>
+
+          {/* 모듈 목록 표시 */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mt-4 items-start">
+            {MODULE_TYPES.map(type => (
+              <ModuleColumn 
+                key={type.id}
+                moduleType={type}
+                modules={modules}
+                progress={progress}
+                onModuleClick={handleModuleClick} 
+                viewMode={viewMode}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       {/* 궁무/모듈 상태 요약 모달 */}
       <UwSummaryModal 

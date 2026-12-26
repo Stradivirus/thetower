@@ -12,7 +12,7 @@ import {
   type EquippedModule,
 } from '../Modules/ModuleConstants';
 import { computePresetSwitchState } from '../../utils/moduleStateMutations';
-import { MODULE_TYPES as REROLL_DATA } from '../../data/module_reroll_data';
+import { MODULE_TYPES as REROLL_DATA, getSubEffectName } from '../../data/module_reroll_data';
 import moduleCosts from '../../data/module_costs.json';
 import { T } from '../../locales'; 
 
@@ -173,7 +173,9 @@ export default function SummaryModules() {
 
               return (
                 <div key={idx} className="flex justify-between items-center text-xs leading-tight">
-                  <span className="text-slate-400 truncate pr-2">{effectData.name}</span>
+                  <span className="text-slate-400 truncate pr-2" title={effectData.name}>
+                    {getSubEffectName(effectData)}
+                  </span>
                   <span className="font-mono font-bold text-slate-200 whitespace-nowrap">
                     {displayVal}{effectData.unit}
                   </span>

@@ -27,8 +27,8 @@ export function useModulesData() {
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  // 뷰 모드 상태: 장착중 / 인벤토리
-  const [viewMode, setViewMode] = useState<'equipped' | 'inventory'>('equipped');
+  // 뷰 모드 상태: 장착중 / 인벤토리 / 모듈뽑 예측 / 부옵션 표
+  const [viewMode, setViewMode] = useState<'equipped' | 'inventory' | 'predict' | 'substats'>('equipped');
 
   // 모듈 프리셋 상태 (1~5)
   const [activePresetId, setActivePresetId] = useState<number>(1);

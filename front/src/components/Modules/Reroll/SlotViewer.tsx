@@ -4,7 +4,8 @@
  * 기능: 슬롯별 옵션명, 등급 색상, 수치 표시 및 잠금 상태 시각화, 클릭 시 수동 선택 인터랙션 지원
  */
 import { Lock, Zap, Plus } from 'lucide-react'; 
-import { RARITY, RARITY_LABELS } from '../../../data/module_reroll_data';
+import { RARITY, RARITY_LABELS, getSubEffectName } from '../../../data/module_reroll_data';
+import { CURRENT_LANG } from '../../../locales';
 
 /** 
  * 개별 시뮬레이션 슬롯 데이터 구조 
@@ -49,7 +50,10 @@ export default function SlotViewer({ slots, isSimulating, availableEffects, acti
   return (
     <div className="space-y-2">
       {slots.map((slot, idx) => {
-        const effectName = availableEffects.find(e => e.id === slot.effectId)?.name || 'Empty Slot';
+        const matchedEffect = availableEffects.find(e => e.id === slot.effectId);
+        const effectName = matchedEffect
+          ? getSubEffectName(matchedEffect)
+          : (CURRENT_LANG === 'KR' ? '빈 슬롯' : 'Empty Slot');
         
         // 활성화 판정: 시뮬레이션 중이면 activeCount 이내만, 정지 상태면 모든 슬롯 편집 가능
         const isActive = isSimulating ? idx < activeCount : true;
@@ -101,7 +105,7 @@ export default function SlotViewer({ slots, isSimulating, availableEffects, acti
               {isActive ? (
                 slot.effectId ? (
                   <span className={`text-base font-mono font-bold leading-none ${slot.isLocked ? 'text-blue-400' : 'text-slate-500'}`}>
-                    {typeof slot.value === 'number' ? `+${slot.value}` : slot.value}
+                    {typeof slot.value === 'number' && slot.value > 0 ? `+${slot.value}` : slot.value}
                     <span className="text-xs ml-0.5">{slot.unit}</span>
                   </span>
                 ) : (

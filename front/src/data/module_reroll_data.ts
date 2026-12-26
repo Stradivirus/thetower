@@ -1,4 +1,5 @@
 // src/data/module_reroll_data.ts
+import { CURRENT_LANG, type LangType } from '../locales';
 
 export const RARITY = {
   COMMON: 0,
@@ -109,6 +110,11 @@ export const CORE_SUB_EFFECTS = [
   { id: "cl_damage", name: "Chain Lightning - Damage", unit: "x", values: [8, 15, 25, 50, 100, 250] },
   { id: "cl_quantity", name: "Chain Lightning - Quantity", unit: "", values: [null, null, 1, 2, 3, 4] },
   { id: "cl_chance", name: "Chain Lightning - Chance", unit: "%", values: [2, 4, 6, 9, 12, 15] },
+
+  // The Dome
+  { id: "dome_block_rate", name: "The Dome - Block Rate", unit: "%", values: [null, null, null, null, null, 5] },
+  { id: "dome_amplify", name: "The Dome - Amplify", unit: "%", values: [null, null, null, null, 1, 1.5] },
+  { id: "dome_cooldown", name: "The Dome - Cooldown", unit: "s", values: [null, null, null, null, -5, -10] },
 ];
 
 // 통합 매핑 데이터 (RerollPanel에서 사용)
@@ -118,3 +124,97 @@ export const MODULE_TYPES: Record<string, typeof CANNON_SUB_EFFECTS> = {
   generator: GENERATOR_SUB_EFFECTS,
   core: CORE_SUB_EFFECTS,
 };
+
+// 부옵션 ID -> 한글명 매핑 (전체 4슬롯 76종)
+export const SUBSTAT_KR_NAME: Record<string, string> = {
+  // Cannon
+  attack_speed: '공격 속도',
+  crit_chance: '치명타 확률',
+  crit_factor: '치명타 계수',
+  attack_range: '공격 범위',
+  damage_per_meter: '대미지/미터',
+  multishot_chance: '멀티샷 확률',
+  multishot_targets: '멀티샷 표적',
+  rapid_fire_chance: '고속 발사 확률',
+  rapid_fire_duration: '고속 발사 지속 시간',
+  bounce_shot_chance: '바운스 샷 확률',
+  bounce_shot_targets: '바운스 샷 표적',
+  bounce_shot_range: '바운스 샷 범위',
+  super_crit_chance: '슈퍼 치명타 확률',
+  super_crit_multi: '슈퍼 치명타 승수',
+  rend_armor_chance: '방어구 가르기 확률',
+  rend_armor_multi: '방어구 가르기 승수',
+  max_rend_armor_multi: '방어구 가르기 최대',
+  // Armor
+  health_regen: '체력 재생',
+  defense_percent: '방어 %',
+  defense_absolute: '절대 방어',
+  thorns_damage: '가시 대미지',
+  lifesteal: '생명력 흡수',
+  knockback_chance: '넉백 확률',
+  knockback_force: '넉백 강도',
+  orb_speed: '오브 속도',
+  orbs: '오브 수량',
+  shockwave_size: '충격파 크기',
+  shockwave_frequency: '충격파 빈도',
+  land_mine_damage: '지뢰 대미지',
+  land_mine_chance: '지뢰 확률',
+  land_mine_radius: '지뢰 반경',
+  death_defy: '죽음 저항',
+  wall_health: '장벽 체력',
+  wall_rebuild: '장벽 재건',
+  // Generator
+  cash_bonus: '캐시 보너스',
+  cash_per_wave: '캐시/웨이브',
+  coins_kill_bonus: '코인/처치 보너스',
+  coins_per_wave: '코인/웨이브',
+  free_attack_upgrade: '무료 공격 업그레이드',
+  free_defense_upgrade: '무료 방어 업그레이드',
+  free_utility_upgrade: '무료 유틸리티 업그레이드',
+  interest_per_wave: '이익/웨이브',
+  recovery_amount: '회복량',
+  max_recovery: '최대 회복',
+  package_chance: '패키지 확률',
+  enemy_attack_skip: '적 공격력 레벨 건너뛰기',
+  enemy_health_skip: '적 체력 레벨 건너뛰기',
+  // Core
+  gt_bonus: '황금 타워 보너스',
+  gt_duration: '황금 타워 지속 시간',
+  gt_cooldown: '황금 타워 쿨다운',
+  bh_size: '블랙홀 크기',
+  bh_duration: '블랙홀 지속 시간',
+  bh_cooldown: '블랙홀 쿨다운',
+  sl_bonus: '스포트라이트 보너스',
+  sl_angle: '스포트라이트 각도',
+  cf_duration: '크로노 필드 지속 시간',
+  cf_speed_reduction: '크로노 필드 속도 감소',
+  cf_cooldown: '크로노 필드 쿨다운',
+  dw_damage: '죽음의 파동 대미지',
+  dw_quantity: '죽음의 파동 수량',
+  dw_cooldown: '죽음의 파동 쿨다운',
+  sm_damage: '스마트 미사일 대미지',
+  sm_quantity: '스마트 미사일 수량',
+  sm_cooldown: '스마트 미사일 쿨다운',
+  ilm_damage: '내부 지뢰 대미지',
+  ilm_quantity: '내부 지뢰 수량',
+  ilm_cooldown: '내부 지뢰 쿨다운',
+  ps_damage: '유독성 늪 대미지',
+  ps_duration: '유독성 늪 지속시간',
+  ps_cooldown: '유독성 늪 쿨다운',
+  cl_damage: '연쇄 번개 대미지',
+  cl_quantity: '연쇄 번개 수량',
+  cl_chance: '연쇄 번개 확률',
+  dome_block_rate: '더 돔 피해 차단율',
+  dome_amplify: '더 돔 증폭',
+  dome_cooldown: '더 돔 쿨다운',
+};
+
+export function getSubEffectName(
+  effect: { id: string; name: string },
+  lang: LangType = CURRENT_LANG
+): string {
+  if (lang === 'KR') {
+    return SUBSTAT_KR_NAME[effect.id] || effect.name;
+  }
+  return effect.name;
+}

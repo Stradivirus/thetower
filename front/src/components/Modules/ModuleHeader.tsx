@@ -3,14 +3,14 @@
  * 용도: 모듈 관리 페이지 상단 컨트롤 바
  * 기능: 장착/인벤토리 탭 전환, 변경 사항 저장 및 요약 버튼 제공, 스티키 헤더 적용
  */
-import { List, Layers, Box } from 'lucide-react';
+import { List, Layers, Box, Sparkles, Table2 } from 'lucide-react';
 
 interface Props {
-  handleSave: () => void;                                // 저장 버튼 클릭 핸들러
-  isChanged: boolean;                                    // 변경 사항 존재 여부
-  token: string | null;                                  // 로그인 토큰 (버튼 활성화 여부 결정)
-  viewMode: 'equipped' | 'inventory';                    // 현재 선택된 뷰 모드
-  setViewMode: (mode: 'equipped' | 'inventory') => void; // 모드 변경 함수
+  handleSave: () => void;                                                        // 저장 버튼 클릭 핸들러
+  isChanged: boolean;                                                            // 변경 사항 존재 여부
+  token: string | null;                                                          // 로그인 토큰 (버튼 활성화 여부 결정)
+  viewMode: 'equipped' | 'inventory' | 'predict' | 'substats';                   // 현재 선택된 뷰 모드
+  setViewMode: (mode: 'equipped' | 'inventory' | 'predict' | 'substats') => void;// 모드 변경 함수
 }
 
 export default function ModuleHeader({ 
@@ -43,6 +43,28 @@ export default function ModuleHeader({
           }`}
         >
           <Box size={16} /> Inventory
+        </button>
+        {/* 모듈뽑 예측 탭 */}
+        <button
+          onClick={() => setViewMode('predict')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
+            viewMode === 'predict' 
+              ? 'bg-purple-600/20 text-purple-300 border border-purple-500/40 shadow-sm' 
+              : 'text-slate-500 hover:text-slate-300'
+          }`}
+        >
+          <Sparkles size={16} /> 모듈뽑 예측
+        </button>
+        {/* 모듈 부옵션 표 탭 */}
+        <button
+          onClick={() => setViewMode('substats')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
+            viewMode === 'substats' 
+              ? 'bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 shadow-sm' 
+              : 'text-slate-500 hover:text-slate-300'
+          }`}
+        >
+          <Table2 size={16} /> 부옵션 표
         </button>
       </div>
 

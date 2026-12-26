@@ -5,7 +5,7 @@
  */
 import { useMemo } from 'react';
 import { RARITIES } from './ModuleConstants'; 
-import { MODULE_TYPES as REROLL_DATA } from '../../data/module_reroll_data'; 
+import { MODULE_TYPES as REROLL_DATA, getSubEffectName } from '../../data/module_reroll_data'; 
 import moduleCosts from '../../data/module_costs.json'; 
 import { T } from '../../locales'; 
 
@@ -86,7 +86,9 @@ export default function ModuleColumn({ moduleType, modules, progress, onModuleCl
           }
           return (
             <div key={idx} className="flex justify-between items-center text-xs leading-tight">
-              <span className="text-slate-200 truncate pr-2">{effectData.name}</span>
+              <span className="text-slate-200 truncate pr-2" title={effectData.name}>
+                {getSubEffectName(effectData)}
+              </span>
               <span className={`font-mono font-bold ${RARITIES[rarityIdx]?.color}`}>{displayVal}{effectData.unit}</span>
             </div>
           );

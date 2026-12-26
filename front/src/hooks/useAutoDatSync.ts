@@ -17,6 +17,7 @@ import {
   type GdriveSyncConfig,
 } from '../utils/gdriveSyncConfig';
 import { base64ToBytes, parseDatBytes } from '../utils/datParser';
+import { setCachedDatSave } from '../utils/datSessionCache';
 import {
   mapDatBattleHistory,
   mapDatModules,
@@ -133,6 +134,7 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
       }
 
       const parsed = await parseDatBytes(base64ToBytes(full.base64));
+      setCachedDatSave(`${full.name || 'playerInfo.dat'} (Google Drive)`, parsed);
       const updatedParts: string[] = [];
       let changedAny = false;
 

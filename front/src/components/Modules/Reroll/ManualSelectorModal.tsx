@@ -4,7 +4,8 @@
  * 기능: 선택한 타겟 등급에 해당하는 옵션 리스트 표시, 이미 선택된 옵션 제외 처리, ESC 및 배경 클릭 닫기 지원
  */
 import { X, CheckCircle2 } from 'lucide-react';
-import { RARITY, RARITY_LABELS } from '../../../data/module_reroll_data';
+import { RARITY, RARITY_LABELS, getSubEffectName } from '../../../data/module_reroll_data';
+import { CURRENT_LANG } from '../../../locales';
 import useEscKey from '../../../hooks/useEscKey'; 
 
 interface EffectData {
@@ -104,10 +105,13 @@ export default function ManualSelectorModal({
                       : 'bg-slate-900/50 border-slate-800 opacity-40 cursor-not-allowed'}
                   `}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-col min-w-0 pr-2">
                     <span className={`text-sm font-bold ${isValid ? 'text-slate-200 group-hover:text-white' : 'text-slate-500'}`}>
-                      {effect.name}
+                      {getSubEffectName(effect)}
                     </span>
+                    {CURRENT_LANG === 'KR' && (
+                      <span className="text-[11px] text-slate-500 truncate">{effect.name}</span>
+                    )}
                   </div>
 
                   {isValid && (

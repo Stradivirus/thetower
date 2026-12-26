@@ -29,6 +29,7 @@ import {
 import useEscKey from '../../hooks/useEscKey';
 import type { AutoSyncState } from '../../hooks/useAutoDatSync';
 import { base64ToBytes, parseDatBytes } from '../../utils/datParser';
+import { clearCachedDatSave, setCachedDatSave } from '../../utils/datSessionCache';
 import {
   mapDatBattleHistory,
   mapDatModules,
@@ -204,6 +205,7 @@ export default function DatSyncModal({ onClose, autoSyncState }: DatSyncModalPro
     setIsLoading(true);
     try {
       const parsed = await parseDatBytes(bytes);
+      setCachedDatSave(sourceName, parsed);
       const reports = mapDatBattleHistory(parsed);
       const highestWaves = mapDatTierRecords(parsed);
       const modules = mapDatModules(parsed);
@@ -295,6 +297,7 @@ export default function DatSyncModal({ onClose, autoSyncState }: DatSyncModalPro
 
   const handleDisconnectDrive = () => {
     clearGdriveConfig();
+    clearCachedDatSave();
     setGdUrl('');
     setGdKey('');
     setAutoEnabled(false);
