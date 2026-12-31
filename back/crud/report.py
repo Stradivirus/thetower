@@ -4,7 +4,8 @@
 기능: BattleMain + BattleMainV2 + BattleDetailV2 단일 트랜잭션 저장, 삭제(Cascade + 최고기록 재계산), 메모/토너 플래그 수정
 """
 from datetime import datetime
-from sqlalchemy import select
+from sqlalchemy import select, update, func
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from models import BattleMain, BattleMainV2, BattleDetailV2, MonthlySummary
 from .max_wave import recalculate_tier_record
@@ -14,58 +15,62 @@ async def update_monthly_summary_add(
     db: AsyncSession,
     owner_id: int,
     date_obj: datetime,
-    coins: float,
-    cells: float,
-    shards: float,
+    coins: int | float,
+    cells: int | float,
+    shards: int | float,
 ):
-    """전투 기록 추가 시 월간 요약 대장 수치 누적"""
+    """전투 기록 추가 시 월간 요약 대장 수치 누적 (MySQL 원자적 UPSERT)"""
     month_key = date_obj.strftime("%Y-%m")
-    stmt = select(MonthlySummary).filter(
-        MonthlySummary.month_key == month_key,
-        MonthlySummary.owner_id == owner_id,
-    )
-    res = await db.execute(stmt)
-    summary = res.scalars().first()
+    coins_val = int(coins or 0)
+    cells_val = int(cells or 0)
+    shards_val = int(shards or 0)
 
-    if summary:
-        summary.count += 1
-        summary.total_coins += coins
-        summary.total_cells += cells
-        summary.total_shards += shards
-    else:
-        summary = MonthlySummary(
-            month_key=month_key,
-            owner_id=owner_id,
-            count=1,
-            total_coins=coins,
-            total_cells=cells,
-            total_shards=shards,
-        )
-        db.add(summary)
+    stmt = mysql_insert(MonthlySummary).values(
+        month_key=month_key,
+        owner_id=owner_id,
+        count=1,
+        total_coins=coins_val,
+        total_cells=cells_val,
+        total_shards=shards_val,
+    )
+    stmt = stmt.on_duplicate_key_update(
+        count=MonthlySummary.count + 1,
+        total_coins=MonthlySummary.total_coins + coins_val,
+        total_cells=MonthlySummary.total_cells + cells_val,
+        total_shards=MonthlySummary.total_shards + shards_val,
+    )
+    await db.execute(stmt)
 
 
 async def update_monthly_summary_remove(
     db: AsyncSession,
     owner_id: int,
     date_obj: datetime,
-    coins: float,
-    cells: float,
-    shards: float,
+    coins: int | float,
+    cells: int | float,
+    shards: int | float,
 ):
-    """전투 기록 삭제 또는 덮어쓰기 시 월간 요약 대장 수치 차감"""
+    """전투 기록 삭제 또는 덮어쓰기 시 월간 요약 대장 수치 차감 (MySQL 원자적 UPDATE)"""
     month_key = date_obj.strftime("%Y-%m")
-    stmt = select(MonthlySummary).filter(
-        MonthlySummary.month_key == month_key,
-        MonthlySummary.owner_id == owner_id,
-    )
-    res = await db.execute(stmt)
-    summary = res.scalars().first()
+    coins_val = int(coins or 0)
+    cells_val = int(cells or 0)
+    shards_val = int(shards or 0)
 
-    if summary:
-        summary.count = max(0, summary.count - 1)
-        summary.total_coins = max(0, summary.total_coins - coins)
-        summary.total_cells = max(0, summary.total_cells - cells)
-        summary.total_shards = max(0, summary.total_shards - shards)
+    stmt = (
+        update(MonthlySummary)
+        .where(
+            MonthlySummary.month_key == month_key,
+            MonthlySummary.owner_id == owner_id,
+        )
+        .values(
+            count=func.greatest(0, MonthlySummary.count - 1),
+            total_coins=func.greatest(0, MonthlySummary.total_coins - coins_val),
+            total_cells=func.greatest(0, MonthlySummary.total_cells - cells_val),
+            total_shards=func.greatest(0, MonthlySummary.total_shards - shards_val),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await db.execute(stmt)
 
 
 def _resolve_is_tournament(
