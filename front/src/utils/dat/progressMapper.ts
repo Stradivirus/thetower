@@ -3,6 +3,7 @@
  * 용도: playerInfo.dat의 UW·UW+·카드 마스터리·보조 모듈 슬롯을 UserProgress 포맷으로 변환 (stone_plan·*_lab_* 보존)
  */
 import type { UserProgress } from '../../types/gameData';
+import type { StonePlanItem } from '../stonePlanCalculations';
 
 const UW_DEFS: Array<{
   key: string;
@@ -66,6 +67,110 @@ export interface MappedProgressSummary {
   cardMasteryCount: number;
   unlockedAssistCount: number;
   preservedPlanCount: number;
+  consumedPlanCount: number;
+}
+
+/**
+ * .dat 동기화로 실제 진행도가 상승한 항목만큼 stone_plan에서 이미 달성된 계획을 자동 소진합니다.
+ * - 무기/UW+ 해금: .dat에서 해금된 무기를 계획에서 제거
+ * - 카드 마스터리: .dat에서 해금(1)된 카드를 계획에서 제거
+ * - 모듈 슬롯 등급(module_unlock_*): 0->1부터 유료이므로 (nextLv - prevLv)만큼 앞에서 소진
+ * - 레벨형 스탯(base_*, plus_*, module_*_main/sub): Base(1)는 해금 시 무료이므로 (nextLv - max(1, prevLv))만큼 소진
+ */
+export function reconcileStonePlanWithDat(
+  existingProgress: UserProgress,
+  nextProgress: UserProgress
+): { nextPlan: StonePlanItem[]; consumedCount: number } {
+  const rawPlan = existingProgress?.stone_plan;
+  if (!Array.isArray(rawPlan) || rawPlan.length === 0) {
+    return { nextPlan: Array.isArray(rawPlan) ? rawPlan : [], consumedCount: 0 };
+  }
+
+  const nextUnlockedSet = new Set<string>(
+    Array.isArray(nextProgress.unlocked_weapons) ? nextProgress.unlocked_weapons : []
+  );
+  const nextPlusUnlockedSet = new Set<string>(
+    Array.isArray(nextProgress.unlocked_plus_weapons) ? nextProgress.unlocked_plus_weapons : []
+  );
+
+  // 키별 소진할 레벨 수(budget) 계산
+  const removeBudget = new Map<string, number>();
+  const allKeys = new Set<string>([
+    ...Object.keys(existingProgress || {}),
+    ...Object.keys(nextProgress || {}),
+  ]);
+
+  allKeys.forEach((key) => {
+    if (key.startsWith('module_unlock_')) {
+      const prevLv = Number(existingProgress?.[key] || 0);
+      const nextLv = Number(nextProgress?.[key] || 0);
+      if (nextLv > prevLv) {
+        removeBudget.set(key, nextLv - prevLv);
+      }
+      return;
+    }
+
+    const isBaseOneStat =
+      key.startsWith('base_') ||
+      key.startsWith('plus_') ||
+      (key.startsWith('module_') && !key.startsWith('module_lab_'));
+
+    if (isBaseOneStat) {
+      const prevLv = Number(existingProgress?.[key] || 0);
+      const nextLv = Number(nextProgress?.[key] || 0);
+      if (nextLv > 1) {
+        const effectivePrev = Math.max(1, prevLv);
+        if (nextLv > effectivePrev) {
+          removeBudget.set(key, nextLv - effectivePrev);
+        }
+      }
+    }
+  });
+
+  let consumedCount = 0;
+  const nextPlan: StonePlanItem[] = [];
+
+  for (const item of rawPlan as StonePlanItem[]) {
+    const { key } = item;
+
+    if (key === 'unlocked_weapons' || key === 'unlocked_plus_weapons') {
+      const unlockedSet = key === 'unlocked_plus_weapons' ? nextPlusUnlockedSet : nextUnlockedSet;
+      if (Array.isArray(item.targetValue)) {
+        const remaining = item.targetValue.filter((w: string) => !unlockedSet.has(w));
+        if (remaining.length === 0) {
+          consumedCount += 1;
+          continue;
+        }
+        if (remaining.length < item.targetValue.length) {
+          consumedCount += item.targetValue.length - remaining.length;
+          nextPlan.push({ ...item, targetValue: remaining });
+          continue;
+        }
+      }
+      nextPlan.push(item);
+      continue;
+    }
+
+    if (key.startsWith('card_')) {
+      if (Number(nextProgress?.[key] || 0) >= 1) {
+        consumedCount += 1;
+        continue;
+      }
+      nextPlan.push(item);
+      continue;
+    }
+
+    const budget = removeBudget.get(key) || 0;
+    if (budget > 0) {
+      removeBudget.set(key, budget - 1);
+      consumedCount += 1;
+      continue;
+    }
+
+    nextPlan.push(item);
+  }
+
+  return { nextPlan, consumedCount };
 }
 
 export function mapDatProgress(
@@ -144,7 +249,14 @@ export function mapDatProgress(
     }
   });
 
-  const preservedPlanCount = Array.isArray(merged.stone_plan) ? merged.stone_plan.length : 0;
+  let preservedPlanCount = 0;
+  let consumedPlanCount = 0;
+  if (Array.isArray(existingProgress?.stone_plan)) {
+    const reconciled = reconcileStonePlanWithDat(existingProgress, merged);
+    merged.stone_plan = reconciled.nextPlan;
+    preservedPlanCount = reconciled.nextPlan.length;
+    consumedPlanCount = reconciled.consumedCount;
+  }
 
   return {
     progress_json: merged,
@@ -153,5 +265,6 @@ export function mapDatProgress(
     cardMasteryCount,
     unlockedAssistCount,
     preservedPlanCount,
+    consumedPlanCount,
   };
 }

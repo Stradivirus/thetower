@@ -302,6 +302,11 @@ export default function DatSyncPreviewSection({
                 <ShieldCheck size={12} />
                 스톤 계획표({preview.progress.preservedPlanCount}건) 및 연구 토글 보존
               </span>
+              {preview.progress.consumedPlanCount > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold">
+                  계획표 자동 완료 -{preview.progress.consumedPlanCount}건
+                </span>
+              )}
             </p>
           </div>
         </label>
