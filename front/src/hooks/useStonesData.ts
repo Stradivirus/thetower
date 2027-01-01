@@ -49,7 +49,6 @@ export function useStonesData(token: string | null) {
 
   const syncProgress = (newProgress: Record<string, any>) => {
     setProgress(newProgress);
-    if (token) localStorage.setItem('thetower_progress', JSON.stringify(newProgress));
   };
 
   /** 개별 항목의 진행도를 업데이트하거나(일반 모드), 계획표에 단계를 추가합니다(계획 담기 모드). */
@@ -139,12 +138,24 @@ export function useStonesData(token: string | null) {
   };
 
   /** 모든 진행도 데이터를 초기화합니다 (계획표는 유지). */
-  const resetAll = () => {
+  const resetAll = async () => {
     const preservedPlan = progress['stone_plan'] ? { stone_plan: progress['stone_plan'] } : {};
     setProgress(preservedPlan);
-    setLastSavedProgress(preservedPlan);
     localStorage.removeItem('thetower_progress');
-    if (token) saveProgress(preservedPlan);
+    if (!token) {
+      setLastSavedProgress(preservedPlan);
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await saveProgress(preservedPlan);
+      setLastSavedProgress(preservedPlan);
+    } catch (e) {
+      console.error('Reset save failed:', e);
+      alert('초기화 저장에 실패했습니다.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   /** 현재 상태를 서버에 영구 저장합니다. */
@@ -154,7 +165,6 @@ export function useStonesData(token: string | null) {
     try {
       await saveProgress(progress);
       setLastSavedProgress(progress);
-      console.log('Progress saved successfully.');
     } catch (e) {
       console.error('Save failed:', e);
       alert('저장에 실패했습니다.');
@@ -165,8 +175,10 @@ export function useStonesData(token: string | null) {
 
   /** 실제 스톤 진행도(stone_plan 제외)가 서버 저장 상태와 다른지 여부를 확인합니다. */
   const isProgressChanged = useMemo(() => {
-    const { stone_plan: _a, ...actualCurrent } = progress || {};
-    const { stone_plan: _b, ...actualSaved } = lastSavedProgress || {};
+    const actualCurrent = { ...(progress || {}) };
+    delete actualCurrent.stone_plan;
+    const actualSaved = { ...(lastSavedProgress || {}) };
+    delete actualSaved.stone_plan;
     return JSON.stringify(actualCurrent) !== JSON.stringify(actualSaved);
   }, [progress, lastSavedProgress]);
 

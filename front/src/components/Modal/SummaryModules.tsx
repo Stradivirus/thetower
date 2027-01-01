@@ -38,26 +38,26 @@ export default function SummaryModules() {
   };
 
   /** 모듈 타입별 시각적 테마(네온 색상 및 글로우 효과) 정의 */
-  const typeColors: Record<string, { border: string; shadow: string; glow: string }> = {
+  const typeColors: Record<string, { border: string; shadow: string; hoverGlow: string }> = {
     'cannon': {
       border: 'border-red-500',
       shadow: 'shadow-[0_0_15px_rgba(239,68,68,0.2)]',
-      glow: 'shadow-[0_0_20px_rgba(239,68,68,0.3)]'
+      hoverGlow: 'hover:shadow-[0_0_20px_rgba(239,68,68,0.3)]'
     },
     'armor': {
       border: 'border-blue-500',
       shadow: 'shadow-[0_0_15px_rgba(59,130,246,0.2)]',
-      glow: 'shadow-[0_0_20px_rgba(59,130,246,0.3)]'
+      hoverGlow: 'hover:shadow-[0_0_20px_rgba(59,130,246,0.3)]'
     },
     'generator': {
       border: 'border-yellow-500',
       shadow: 'shadow-[0_0_15px_rgba(234,179,8,0.2)]',
-      glow: 'shadow-[0_0_20px_rgba(234,179,8,0.3)]'
+      hoverGlow: 'hover:shadow-[0_0_20px_rgba(234,179,8,0.3)]'
     },
     'core': {
       border: 'border-purple-500',
       shadow: 'shadow-[0_0_15px_rgba(168,85,247,0.2)]',
-      glow: 'shadow-[0_0_20px_rgba(168,85,247,0.3)]'
+      hoverGlow: 'hover:shadow-[0_0_20px_rgba(168,85,247,0.3)]'
     }
   };
 
@@ -257,7 +257,7 @@ export default function SummaryModules() {
           return (
             <div 
               key={typeId} 
-              className={`bg-slate-900 border-2 ${colors.border} ${colors.shadow} hover:${colors.glow} rounded-xl overflow-hidden h-fit transition-all duration-300`}
+              className={`bg-slate-900 border-2 ${colors.border} ${colors.shadow} ${colors.hoverGlow} rounded-xl overflow-hidden h-fit transition-all duration-300`}
             >
               {/* 슬롯 타입 헤더 */}
               <div className={`px-4 py-3 border-b-2 ${colors.border} flex items-center justify-between ${typeConfig.bg}`}>

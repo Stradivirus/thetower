@@ -4,32 +4,47 @@
  * 기능: 큰 숫자 단위 변환(The Tower 전용), 날짜/시간 포맷팅, 게임 수치 문자열 파싱
  */
 
+const NUMBER_UNITS = [
+  { s: 'K', p: 3 }, { s: 'M', p: 6 }, { s: 'B', p: 9 }, { s: 'T', p: 12 },
+  { s: 'q', p: 15 }, { s: 'Q', p: 18 }, { s: 's', p: 21 }, { s: 'S', p: 24 },
+  { s: 'O', p: 27 }, { s: 'N', p: 30 }, { s: 'D', p: 33 }, { s: 'aa', p: 36 },
+  { s: 'ab', p: 39 }, { s: 'ac', p: 42 }, { s: 'ad', p: 45 }, { s: 'ae', p: 48 },
+  { s: 'af', p: 51 }, { s: 'ag', p: 54 }, { s: 'ah', p: 57 }, { s: 'ai', p: 60 },
+  { s: 'aj', p: 63 }, { s: 'ak', p: 66 }, { s: 'al', p: 69 }, { s: 'am', p: 72 },
+  { s: 'an', p: 75 }, { s: 'ao', p: 78 }, { s: 'ap', p: 81 }, { s: 'aq', p: 84 },
+  { s: 'ar', p: 87 }, { s: 'as', p: 90 }, { s: 'at', p: 93 }, { s: 'au', p: 96 },
+  { s: 'av', p: 99 }, { s: 'aw', p: 102 }, { s: 'ax', p: 105 }, { s: 'ay', p: 108 },
+  { s: 'az', p: 111 },
+];
+
 /** 
  * 숫자를 게임 내 단위(K, M, B, T, ..., az)가 포함된 문자열로 변환합니다.
  */
 export const formatNumber = (num: number): string => {
-  if (num === 0) return '0';
-  if (num < 1000) return num.toString();
+  if (typeof num !== 'number' || !Number.isFinite(num) || num === 0) return '0';
 
-  const units = [
-    { s: 'az', p: 111 }, { s: 'ay', p: 108 }, { s: 'ax', p: 105 }, { s: 'aw', p: 102 }, { s: 'av', p: 99 },
-    { s: 'au', p: 96 }, { s: 'at', p: 93 }, { s: 'as', p: 90 }, { s: 'ar', p: 87 }, { s: 'aq', p: 84 },
-    { s: 'ap', p: 81 }, { s: 'ao', p: 78 }, { s: 'an', p: 75 }, { s: 'am', p: 72 }, { s: 'al', p: 69 },
-    { s: 'ak', p: 66 }, { s: 'aj', p: 63 }, { s: 'ai', p: 60 }, { s: 'ah', p: 57 }, { s: 'ag', p: 54 },
-    { s: 'af', p: 51 }, { s: 'ae', p: 48 }, { s: 'ad', p: 45 }, { s: 'ac', p: 42 }, { s: 'ab', p: 39 },
-    { s: 'aa', p: 36 }, { s: 'D', p: 33 }, { s: 'N', p: 30 }, { s: 'O', p: 27 }, { s: 'S', p: 24 },
-    { s: 's', p: 21 }, { s: 'Q', p: 18 }, { s: 'q', p: 15 }, { s: 'T', p: 12 }, { s: 'B', p: 9 },
-    { s: 'M', p: 6 }, { s: 'K', p: 3 }
-  ];
+  const sign = num < 0 ? '-' : '';
+  const abs = Math.abs(num);
 
-  for (const unit of units) {
+  if (abs < 1000) {
+    return sign + (Number.isInteger(abs) ? abs.toString() : abs.toFixed(2));
+  }
+
+  for (let i = NUMBER_UNITS.length - 1; i >= 0; i--) {
+    const unit = NUMBER_UNITS[i];
     const val = Math.pow(10, unit.p);
-    if (num >= val) {
-      return (num / val).toFixed(2) + unit.s;
+    if (abs >= val) {
+      const scaled = abs / val;
+      // 반올림 경계 보정 (예: 999999 -> "1000.00K" 대신 "1.00M")
+      if (Number(scaled.toFixed(2)) >= 1000 && i + 1 < NUMBER_UNITS.length) {
+        const nextUnit = NUMBER_UNITS[i + 1];
+        return `${sign}${(abs / Math.pow(10, nextUnit.p)).toFixed(2)}${nextUnit.s}`;
+      }
+      return `${sign}${scaled.toFixed(2)}${unit.s}`;
     }
   }
 
-  return num.toString();
+  return `${sign}${abs}`;
 };
 
 /** 
@@ -71,24 +86,27 @@ export const formatTimeOnly = (dateString: string): string => {
 };
 
 /** 
- * 게임 플레이 시간 문자열(예: "2h 30m 10s")을 시간 단위 숫자(2.502...)로 변환합니다.
+ * 게임 플레이 시간 문자열(예: "1d 2h 30m 10s", "2h 30m 10s")을 시간 단위 숫자로 변환합니다.
  */
 export const parseDurationToHours = (timeStr: string): number => {
   if (!timeStr) return 0;
 
+  let days = 0;
   let hours = 0;
   let minutes = 0;
   let seconds = 0;
 
+  const dMatch = timeStr.match(/(\d+)\s*d/i);
   const hMatch = timeStr.match(/(\d+)\s*h/i);
   const mMatch = timeStr.match(/(\d+)\s*m/i);
   const sMatch = timeStr.match(/(\d+)\s*s/i);
 
+  if (dMatch) days = parseInt(dMatch[1], 10);
   if (hMatch) hours = parseInt(hMatch[1], 10);
   if (mMatch) minutes = parseInt(mMatch[1], 10);
   if (sMatch) seconds = parseInt(sMatch[1], 10);
 
-  return hours + (minutes / 60) + (seconds / 3600);
+  return days * 24 + hours + (minutes / 60) + (seconds / 3600);
 };
 
 /** 

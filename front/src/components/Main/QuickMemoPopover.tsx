@@ -41,6 +41,7 @@ export default function QuickMemoPopover({ battleDate, notes, compact = false }:
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState(notes || '');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -82,6 +83,7 @@ export default function QuickMemoPopover({ battleDate, notes, compact = false }:
       return;
     }
     setSaving(true);
+    setSaveError(null);
     try {
       await updateMemo(battleDate, cleaned);
       updateReportMemoInState(battleDate, cleaned);
@@ -89,6 +91,7 @@ export default function QuickMemoPopover({ battleDate, notes, compact = false }:
       setIsOpen(false);
     } catch (err) {
       console.error('Quick memo update failed:', err);
+      setSaveError('메모 저장에 실패했습니다.');
     } finally {
       setSaving(false);
     }
@@ -118,6 +121,7 @@ export default function QuickMemoPopover({ battleDate, notes, compact = false }:
         onClick={(e) => {
           e.stopPropagation();
           setDraft(notes || '');
+          setSaveError(null);
           setIsOpen((v) => !v);
         }}
         className={
@@ -254,6 +258,10 @@ export default function QuickMemoPopover({ battleDate, notes, compact = false }:
               ))}
             </div>
           </div>
+
+          {saveError && (
+            <p className="text-[11px] text-rose-400 font-medium pt-1">{saveError}</p>
+          )}
         </div>
       )}
     </div>

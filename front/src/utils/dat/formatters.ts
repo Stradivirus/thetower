@@ -25,12 +25,19 @@ export function formatGameMetric(value: unknown): string {
 
 /** 정수 카운트 포맷 */
 export function formatIntString(value: unknown): string {
+  if (typeof value === 'bigint') {
+    return value <= 0n ? '0' : value.toString();
+  }
   const num = Math.round(Number(value || 0));
   if (!Number.isFinite(num) || num <= 0) return '0';
   return String(num);
 }
 
 export function toSafeInt(value: unknown): number {
+  if (typeof value === 'bigint') {
+    if (value <= 0n) return 0;
+    return Number(value);
+  }
   const num = Number(value || 0);
   if (!Number.isFinite(num) || num <= 0) return 0;
   return Math.round(num);

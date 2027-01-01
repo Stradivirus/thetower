@@ -14,6 +14,18 @@ export const LS_GD_LAST_SIG = 'thetower_gdrive_last_sig';
 
 export const GDRIVE_CONFIG_EVENT = 'gdrive:config-changed';
 
+export const GDRIVE_WEBAPP_URL_REGEX =
+  /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+const LEGACY_GDRIVE_KEYS = [
+  LS_GD_URL,
+  LS_GD_KEY,
+  LS_GD_AUTO_ENABLED,
+  LS_GD_AUTO_INTERVAL,
+  LS_GD_AUTO_TARGETS,
+  LS_GD_LAST_SIG,
+];
+
 export interface AutoSyncTargets {
   battles: boolean;
   tiers: boolean;
@@ -36,15 +48,113 @@ export const DEFAULT_AUTO_TARGETS: AutoSyncTargets = {
   stones: false,
 };
 
-export function readGdriveConfig(): GdriveSyncConfig {
+function emptyGdriveConfig(): GdriveSyncConfig {
+  return {
+    url: '',
+    key: '',
+    autoEnabled: false,
+    intervalMinutes: 15,
+    targets: { ...DEFAULT_AUTO_TARGETS },
+  };
+}
+
+/**
+ * 현재 로그인된 JWT(access_token)의 sub(username)을 추출해 사용자별 스토리지 네임스페이스로 사용합니다.
+ * 비로그인·게스트·토큰 파싱 실패 시 null을 반환합니다.
+ */
+export function getActiveGdriveUserScope(): string | null {
   try {
-    const url = (localStorage.getItem(LS_GD_URL) || '').trim();
-    const key = (localStorage.getItem(LS_GD_KEY) || '').trim();
-    const autoEnabled = localStorage.getItem(LS_GD_AUTO_ENABLED) === '1';
-    const rawInt = Number(localStorage.getItem(LS_GD_AUTO_INTERVAL) || 15);
+    const token = localStorage.getItem('access_token');
+    if (!token) return null;
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const jsonStr = atob(padded);
+    const payload = JSON.parse(jsonStr);
+    const sub = typeof payload?.sub === 'string' ? payload.sub.trim() : '';
+    return sub || null;
+  } catch {
+    return null;
+  }
+}
+
+function scopedKey(base: string, scope: string): string {
+  return `${base}::${scope}`;
+}
+
+export function normalizeGdriveUrl(rawUrl: string): string {
+  return rawUrl.trim().replace(/^['"]+|['"]+$/g, '');
+}
+
+/**
+ * Google Apps Script 공식 HTTPS 웹앱 URL만 허용합니다.
+ * (임의 도메인·평문 http:// 로 SECRET_KEY가 전송되는 것을 차단)
+ */
+export function isValidGdriveWebAppUrl(rawUrl: string): boolean {
+  const clean = normalizeGdriveUrl(rawUrl);
+  if (!GDRIVE_WEBAPP_URL_REGEX.test(clean)) return false;
+  try {
+    const parsed = new URL(clean);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'script.google.com' &&
+      !parsed.search &&
+      !parsed.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function clearLegacyUnscopedGdriveKeys(): void {
+  try {
+    for (const k of LEGACY_GDRIVE_KEYS) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function notifyGdriveConfigChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(GDRIVE_CONFIG_EVENT));
+  }
+}
+
+function migrateLegacyKeysToScopeIfNeeded(scope: string): void {
+  try {
+    const existingScopedUrl = (localStorage.getItem(scopedKey(LS_GD_URL, scope)) || '').trim();
+    const legacyUrl = (localStorage.getItem(LS_GD_URL) || '').trim();
+    if (!existingScopedUrl && legacyUrl) {
+      for (const base of LEGACY_GDRIVE_KEYS) {
+        const val = localStorage.getItem(base);
+        if (val !== null) {
+          localStorage.setItem(scopedKey(base, scope), val);
+        }
+      }
+      clearLegacyUnscopedGdriveKeys();
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function readGdriveConfig(): GdriveSyncConfig {
+  const scope = getActiveGdriveUserScope();
+  if (!scope) {
+    return emptyGdriveConfig();
+  }
+  try {
+    migrateLegacyKeysToScopeIfNeeded(scope);
+    const url = (localStorage.getItem(scopedKey(LS_GD_URL, scope)) || '').trim();
+    const key = (localStorage.getItem(scopedKey(LS_GD_KEY, scope)) || '').trim();
+    const autoEnabled = localStorage.getItem(scopedKey(LS_GD_AUTO_ENABLED, scope)) === '1';
+    const rawInt = Number(localStorage.getItem(scopedKey(LS_GD_AUTO_INTERVAL, scope)) || 15);
     const intervalMinutes = [5, 15, 30, 60].includes(rawInt) ? rawInt : 15;
     let targets = { ...DEFAULT_AUTO_TARGETS };
-    const rawTargets = localStorage.getItem(LS_GD_AUTO_TARGETS);
+    const rawTargets = localStorage.getItem(scopedKey(LS_GD_AUTO_TARGETS, scope));
     if (rawTargets) {
       const parsed = JSON.parse(rawTargets);
       if (parsed && typeof parsed === 'object') {
@@ -58,22 +168,20 @@ export function readGdriveConfig(): GdriveSyncConfig {
     }
     return { url, key, autoEnabled, intervalMinutes, targets };
   } catch {
-    return {
-      url: '',
-      key: '',
-      autoEnabled: false,
-      intervalMinutes: 15,
-      targets: { ...DEFAULT_AUTO_TARGETS },
-    };
+    return emptyGdriveConfig();
   }
 }
 
 export function isGdriveConfigured(cfg?: GdriveSyncConfig): boolean {
   const c = cfg || readGdriveConfig();
-  return Boolean(c.url.trim() && c.key.trim());
+  return Boolean(c.url.trim() && c.key.trim() && isValidGdriveWebAppUrl(c.url));
 }
 
 export function saveGdriveConfig(partial: Partial<GdriveSyncConfig>): GdriveSyncConfig {
+  const scope = getActiveGdriveUserScope();
+  if (!scope) {
+    return emptyGdriveConfig();
+  }
   const prev = readGdriveConfig();
   const next: GdriveSyncConfig = {
     ...prev,
@@ -81,12 +189,12 @@ export function saveGdriveConfig(partial: Partial<GdriveSyncConfig>): GdriveSync
     targets: partial.targets ? { ...prev.targets, ...partial.targets } : prev.targets,
   };
   try {
-    localStorage.setItem(LS_GD_URL, next.url.trim());
-    localStorage.setItem(LS_GD_KEY, next.key.trim());
-    localStorage.setItem(LS_GD_AUTO_ENABLED, next.autoEnabled ? '1' : '0');
-    localStorage.setItem(LS_GD_AUTO_INTERVAL, String(next.intervalMinutes));
-    localStorage.setItem(LS_GD_AUTO_TARGETS, JSON.stringify(next.targets));
-    window.dispatchEvent(new Event(GDRIVE_CONFIG_EVENT));
+    localStorage.setItem(scopedKey(LS_GD_URL, scope), next.url.trim());
+    localStorage.setItem(scopedKey(LS_GD_KEY, scope), next.key.trim());
+    localStorage.setItem(scopedKey(LS_GD_AUTO_ENABLED, scope), next.autoEnabled ? '1' : '0');
+    localStorage.setItem(scopedKey(LS_GD_AUTO_INTERVAL, scope), String(next.intervalMinutes));
+    localStorage.setItem(scopedKey(LS_GD_AUTO_TARGETS, scope), JSON.stringify(next.targets));
+    notifyGdriveConfigChanged();
   } catch {
     // ignore storage errors
   }
@@ -94,40 +202,60 @@ export function saveGdriveConfig(partial: Partial<GdriveSyncConfig>): GdriveSync
 }
 
 export function clearGdriveConfig(): void {
+  const scope = getActiveGdriveUserScope();
   try {
-    localStorage.removeItem(LS_GD_URL);
-    localStorage.removeItem(LS_GD_KEY);
-    localStorage.removeItem(LS_GD_AUTO_ENABLED);
-    localStorage.removeItem(LS_GD_AUTO_INTERVAL);
-    localStorage.removeItem(LS_GD_AUTO_TARGETS);
-    localStorage.removeItem(LS_GD_LAST_SIG);
-    window.dispatchEvent(new Event(GDRIVE_CONFIG_EVENT));
+    if (scope) {
+      for (const k of LEGACY_GDRIVE_KEYS) {
+        localStorage.removeItem(scopedKey(k, scope));
+      }
+    }
+    clearLegacyUnscopedGdriveKeys();
+    notifyGdriveConfigChanged();
   } catch {
     // ignore storage errors
   }
 }
 
 export function getLastDriveSig(): string {
+  const scope = getActiveGdriveUserScope();
+  if (!scope) return '';
   try {
-    return localStorage.getItem(LS_GD_LAST_SIG) || '';
+    return localStorage.getItem(scopedKey(LS_GD_LAST_SIG, scope)) || '';
   } catch {
     return '';
   }
 }
 
 export function setLastDriveSig(sig: string): void {
+  const scope = getActiveGdriveUserScope();
+  if (!scope) return;
   try {
-    if (sig) localStorage.setItem(LS_GD_LAST_SIG, sig);
-    else localStorage.removeItem(LS_GD_LAST_SIG);
+    const k = scopedKey(LS_GD_LAST_SIG, scope);
+    if (sig) localStorage.setItem(k, sig);
+    else localStorage.removeItem(k);
   } catch {
     // ignore
   }
 }
 
 export function buildGdriveFetchUrl(baseUrl: string, key: string, metaOnly: boolean): string {
-  const cleanUrl = baseUrl.trim().replace(/^['"]+|['"]+$/g, '');
-  const sep = cleanUrl.includes('?') ? '&' : '?';
-  return `${cleanUrl}${sep}key=${encodeURIComponent(key.trim())}${metaOnly ? '&meta=1' : ''}&_t=${Date.now()}`;
+  const cleanUrl = normalizeGdriveUrl(baseUrl);
+  const cleanKey = key.trim();
+  if (!isValidGdriveWebAppUrl(cleanUrl)) {
+    throw new Error(
+      '허용되지 않은 URL입니다. https://script.google.com/macros/s/.../exec 형식의 Google Apps Script 웹앱 URL만 사용할 수 있습니다.'
+    );
+  }
+  if (!cleanKey) {
+    throw new Error('Google Drive 비밀번호(SECRET_KEY)가 비어 있습니다.');
+  }
+  const url = new URL(cleanUrl);
+  url.searchParams.set('key', cleanKey);
+  if (metaOnly) {
+    url.searchParams.set('meta', '1');
+  }
+  url.searchParams.set('_t', String(Date.now()));
+  return url.toString();
 }
 
 // ============================================================

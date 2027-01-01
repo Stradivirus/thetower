@@ -3,7 +3,7 @@
  * 용도: 게임 데이터(진행도, 모듈)의 전역 상태 관리
  * 기능: 서버 데이터 페칭, 로컬 상태 동기화, 컨텍스트 API 공급자 및 훅 제공
  */
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { fetchProgress } from '../api/progress';
 import { fetchModules } from '../api/modules';
@@ -36,17 +36,21 @@ export function GameDataProvider({ children, token, isGuest = false }: ProviderP
   const [progress, setProgress] = useState<UserProgress>({});
   const [modules, setModules] = useState<UserModules>({});
   const [isLoading, setIsLoading] = useState(false);
+  const requestIdRef = useRef(0);
 
   const isLoggedIn = !!token;
   const canFetch = isLoggedIn || isGuest;
 
   /** 
    * 서버에서 게임 데이터를 로드하여 상태를 업데이트합니다.
+   * (요청 ID 가드로 게스트↔로그인/계정 전환 시 이전 응답 덮어쓰기 방지)
    */
   const loadData = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     if (!canFetch) {
       setProgress({});
       setModules({});
+      setIsLoading(false);
       return;
     }
 
@@ -63,6 +67,8 @@ export function GameDataProvider({ children, token, isGuest = false }: ProviderP
           return null;
         })
       ]);
+
+      if (requestIdRef.current !== reqId) return;
 
       if (progressData) {
         setProgress(progressData);
@@ -85,42 +91,54 @@ export function GameDataProvider({ children, token, isGuest = false }: ProviderP
         setModules(mergedModules);
       }
     } catch (e) {
-      console.error("Failed to load game data", e);
+      if (requestIdRef.current === reqId) {
+        console.error("Failed to load game data", e);
+      }
     } finally {
-      setIsLoading(false);
+      if (requestIdRef.current === reqId) {
+        setIsLoading(false);
+      }
     }
   }, [canFetch, token, isGuest]);
 
   // 토큰 또는 둘러보기 상태 변경 시 데이터 로드 실행
   useEffect(() => {
     if (canFetch) {
-      loadData();
+      void loadData();
     } else {
+      requestIdRef.current += 1;
       setProgress({});
       setModules({});
+      setIsLoading(false);
     }
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [canFetch, token, isGuest, loadData]);
 
   /** 
    * 수동으로 데이터를 새로고침하는 함수
    */
-  const refreshData = async () => {
+  const refreshData = useCallback(async () => {
     await loadData();
-  };
+  }, [loadData]);
+
+  const contextValue = useMemo(
+    () => ({
+      progress,
+      modules,
+      isLoading,
+      refreshData,
+      setProgress,
+      setModules,
+      isLoggedIn,
+      isGuest,
+    }),
+    [progress, modules, isLoading, refreshData, isLoggedIn, isGuest]
+  );
 
   return (
-    <GameDataContext.Provider 
-      value={{ 
-        progress, 
-        modules, 
-        isLoading, 
-        refreshData,
-        setProgress,
-        setModules,
-        isLoggedIn,
-        isGuest
-      }}
-    >
+    <GameDataContext.Provider value={contextValue}>
       {children}
     </GameDataContext.Provider>
   );

@@ -3,6 +3,7 @@
  * 용도: 사용자의 전체 게임 상태(모듈, 카드, 궁무)를 한눈에 보여주는 요약 모달
  * 기능: 하위 요약 컴포넌트들을 통합 레이아웃으로 배치, ESC 키 닫기 및 배경 클릭 닫기 지원
  */
+import { useEffect, useState } from 'react';
 import SummaryModules from './SummaryModules';
 import { SummaryCards } from './SummaryCards';
 import { SummaryWeapons } from './SummaryWeapons';
@@ -15,15 +16,29 @@ interface Props {
   progress: Record<string, any>;    // 사용자의 진행도 데이터
 }
 
-// 간단한 뷰포트 기반 모바일 판별
-const isMobileViewport = () => {
+const MOBILE_QUERY = '(max-width: 767px)';
+
+const getIsMobileViewport = () => {
   if (typeof window === 'undefined') return false;
-  return window.innerWidth < 768;
+  return window.matchMedia(MOBILE_QUERY).matches;
 };
 
 export default function UwSummaryModal({ isOpen, onClose, progress }: Props) {
+  const [isMobile, setIsMobile] = useState<boolean>(getIsMobileViewport);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mql = window.matchMedia(MOBILE_QUERY);
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  // Rules of Hooks 준수: 모든 조건부 return 이전에 훅 호출 (모바일은 SummaryModalMobile이 ESC 처리)
+  useEscKey(onClose, isOpen && !isMobile);
+
   // 모바일이면 전용 풀스크린 모달로 연결
-  if (isMobileViewport()) {
+  if (isMobile) {
     return (
       <SummaryModalMobile
         isOpen={isOpen}
@@ -33,13 +48,15 @@ export default function UwSummaryModal({ isOpen, onClose, progress }: Props) {
     );
   }
 
-  // ESC 키 입력 시 모달 닫기 훅 사용 (데스크톱 전용)
-  useEscKey(onClose, isOpen);
-
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Build summary"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
+    >
       {/* 배경 오버레이 (클릭 시 닫힘) */}
       <div 
         className={`absolute inset-0 bg-black/70 backdrop-blur-sm transition-opacity duration-300 pointer-events-auto ${isOpen ? 'opacity-100' : 'opacity-0'}`} 

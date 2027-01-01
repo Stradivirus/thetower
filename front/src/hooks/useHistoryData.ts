@@ -69,11 +69,14 @@ export function useHistoryData() {
 
   /** 모든 필터가 적용된 리포트 목록 */
   const filteredReports = useMemo(() => {
+    const isTourneyReport = (r: BattleMain) =>
+      Boolean(r.is_tournament) || Boolean(r.notes?.includes('토너'));
+
     let result = allReports;
     if (tournamentFilter === 'include') {
-      result = result.filter(r => r.notes?.includes('토너'));
+      result = result.filter(isTourneyReport);
     } else if (tournamentFilter === 'exclude') {
-      result = result.filter(r => !r.notes?.includes('토너'));
+      result = result.filter((r) => !isTourneyReport(r));
     }
     if (onlyMemo) {
       result = result.filter(r => r.notes && r.notes.trim().length > 0);

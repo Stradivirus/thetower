@@ -136,10 +136,9 @@ export function useModuleDetailState({
     setSelectedInstanceId(2);
   };
 
-  /** 2호기 삭제 */
+  /** 2호기 삭제 (확인 다이얼로그는 호출 버튼 측에서 1회 수행) */
   const handleDeleteSecondInstance = () => {
     if (isSaving) return;
-    if (!confirm('2호기를 삭제하시겠습니까?')) return;
 
     const updatedInstances = { ...instances };
     delete updatedInstances['2'];

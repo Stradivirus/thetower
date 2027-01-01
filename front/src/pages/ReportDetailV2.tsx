@@ -17,7 +17,7 @@ import EnemyGrid from '../components/Detail/grid/EnemyGrid';
 import { T } from '../locales';
 import { updateMemo, updateTournamentFlag } from '../api/reports';
 import { useGameData } from '../contexts/GameDataContext';
-import { useState } from 'react'; 
+import { useState, useEffect } from 'react';
 
 interface Props {
   data: FullReportV2;                // API로부터 받아온 V2 통합 리포트 데이터
@@ -43,6 +43,12 @@ export default function ReportDetailV2({ data, onBack, onDelete, deletePopup, on
   const [memoText, setMemoText] = useState(main.notes || '');
   const [togglingTournament, setTogglingTournament] = useState(false);
 
+  // 다른 리포트로 이동하거나 notes가 외부에서 갱신되면 편집 상태 동기화
+  useEffect(() => {
+    setMemoText(main.notes || '');
+    setIsEditing(false);
+  }, [main.battle_date, main.notes]);
+
   const handleToggleTournament = async () => {
     if (!isLoggedIn || togglingTournament) return;
     setTogglingTournament(true);
@@ -52,6 +58,7 @@ export default function ReportDetailV2({ data, onBack, onDelete, deletePopup, on
       onTournamentUpdated?.(nextVal);
     } catch (error) {
       console.error('Failed to update tournament flag:', error);
+      alert('토너먼트 여부 변경에 실패했습니다.');
     } finally {
       setTogglingTournament(false);
     }
@@ -64,6 +71,7 @@ export default function ReportDetailV2({ data, onBack, onDelete, deletePopup, on
       onMemoUpdated?.(memoText);
     } catch (error) {
       console.error('Failed to update memo:', error);
+      alert('메모 저장에 실패했습니다.');
     }
   };
 

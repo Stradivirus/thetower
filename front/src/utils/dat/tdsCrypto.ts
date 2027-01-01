@@ -128,6 +128,41 @@ export function aes256CbcDecrypt(ct: Uint8Array, key: Uint8Array, iv: Uint8Array
   return out.subarray(0, out.length - pad);
 }
 
+/**
+ * Web Crypto API(하드웨어 가속, 비동기)를 우선 사용해 AES-256-CBC 복호화를 수행합니다.
+ * 비보안 컨텍스트(http:// 로컬 등)에서 crypto.subtle이 없는 경우에만 순수 JS 구현으로 폴백합니다.
+ */
+export async function aes256CbcDecryptAsync(
+  ct: Uint8Array,
+  key: Uint8Array,
+  iv: Uint8Array
+): Promise<Uint8Array> {
+  if (ct.length === 0 || ct.length % 16 !== 0) {
+    throw new Error('잘못된 AES-CBC 암호문 길이입니다.');
+  }
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle) {
+    try {
+      const cryptoKey = await subtle.importKey(
+        'raw',
+        new Uint8Array(key),
+        { name: 'AES-CBC' },
+        false,
+        ['decrypt']
+      );
+      const decrypted = await subtle.decrypt(
+        { name: 'AES-CBC', iv: new Uint8Array(iv) },
+        cryptoKey,
+        new Uint8Array(ct)
+      );
+      return new Uint8Array(decrypted);
+    } catch {
+      // Web Crypto 실패 시 순수 JS 구현으로 폴백
+    }
+  }
+  return aes256CbcDecrypt(ct, key, iv);
+}
+
 export function tds1KeyPrimary(): Uint8Array {
   const b = new Uint8Array(32);
   let t = 0x9e3779b1;

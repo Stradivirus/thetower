@@ -2,7 +2,7 @@
  * 파일명: thetower/front/src/utils/datParser.ts
  * 용도: playerInfo.dat 복호화·압축해제·NRBF 역직렬화 파이프라인 진입점
  */
-import { aes256CbcDecrypt, base64ToBytes, gunzipBytes, tds1KeyPrimary, tds1Unmask } from './dat/tdsCrypto';
+import { aes256CbcDecryptAsync, base64ToBytes, gunzipBytes, tds1KeyPrimary, tds1Unmask } from './dat/tdsCrypto';
 import { BinaryReader, NrbfParser } from './dat/nrbfParser';
 
 export { base64ToBytes };
@@ -19,7 +19,7 @@ export async function parseDatBytes(rawBytes: Uint8Array): Promise<Record<string
   ) {
     const iv = u8.subarray(5, 21);
     const ct = u8.subarray(53);
-    const plain = new Uint8Array(aes256CbcDecrypt(ct, tds1KeyPrimary(), iv));
+    const plain = await aes256CbcDecryptAsync(ct, tds1KeyPrimary(), iv);
     u8 = tds1Unmask(plain);
   }
   if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b) {

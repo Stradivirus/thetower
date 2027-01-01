@@ -26,7 +26,12 @@ export default function SummaryModalMobile({ isOpen, onClose, progress }: Props)
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Build overview"
+      className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-md"
+    >
       {/* 상단 헤더 */}
       <header className="relative flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/90">
         <div className="flex flex-col">

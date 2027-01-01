@@ -10,7 +10,6 @@ export {
 
 export {
   DISSONANCE_TYPE_NOTE,
-  applyDamageSliderNoteToReports,
   mapDatBattleHistory,
   mapDatTierRecords,
 } from './dat/battleMapper';

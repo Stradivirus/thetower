@@ -20,6 +20,8 @@ import {
   clearGdriveConfig,
   setLastDriveSig,
   buildGdriveFetchUrl,
+  isValidGdriveWebAppUrl,
+  normalizeGdriveUrl,
   countModuleDiffs,
   countProgressDiffs,
   type AutoSyncTargets,
@@ -41,8 +43,10 @@ export function useDatSyncModal() {
   const [autoInterval, setAutoInterval] = useState<number>(initialCfg.intervalMinutes);
   const [autoTargets, setAutoTargets] = useState<AutoSyncTargets>(initialCfg.targets);
 
-  const isDriveConfigured = Boolean(gdUrl.trim() && gdKey.trim());
-  const [showDriveSettings, setShowDriveSettings] = useState<boolean>(() => !Boolean(initialCfg.url && initialCfg.key));
+  const isDriveConfigured = Boolean(gdUrl.trim() && gdKey.trim() && isValidGdriveWebAppUrl(gdUrl));
+  const [showDriveSettings, setShowDriveSettings] = useState<boolean>(
+    () => !(initialCfg.url && initialCfg.key && isValidGdriveWebAppUrl(initialCfg.url))
+  );
   const [showGuide, setShowGuide] = useState<boolean>(false);
 
   const [isLoading, setIsLoading] = useState(false);
@@ -59,20 +63,24 @@ export function useDatSyncModal() {
   const [perRunNotes, setPerRunNotes] = useState<Record<string, string>>({});
 
   const autoFetchedRef = useRef(false);
+  const autoPrefsMountedRef = useRef(false);
 
+  // 자동 동기화 옵션 변경만 즉시 저장 (URL/비밀번호는 타이핑 중 저장·자동동기화 발화하지 않음)
   useEffect(() => {
+    if (!autoPrefsMountedRef.current) {
+      autoPrefsMountedRef.current = true;
+      return;
+    }
     saveGdriveConfig({
-      url: gdUrl,
-      key: gdKey,
       autoEnabled,
       intervalMinutes: autoInterval,
       targets: autoTargets,
     });
-  }, [gdUrl, gdKey, autoEnabled, autoInterval, autoTargets]);
+  }, [autoEnabled, autoInterval, autoTargets]);
 
   useEffect(() => {
     if (autoFetchedRef.current) return;
-    if (gdUrl.trim() && gdKey.trim()) {
+    if (gdUrl.trim() && gdKey.trim() && isValidGdriveWebAppUrl(gdUrl)) {
       autoFetchedRef.current = true;
       void handleFetchFromDrive();
     }
@@ -140,14 +148,14 @@ export function useDatSyncModal() {
   };
 
   const handleFetchFromDrive = async () => {
-    const cleanUrl = gdUrl.trim().replace(/^['"]+|['"]+$/g, '');
+    const cleanUrl = normalizeGdriveUrl(gdUrl);
     const cleanKey = gdKey.trim();
     if (!cleanUrl || !cleanKey) {
       setErrorMsg('Apps Script 웹앱 URL과 비밀번호(SECRET_KEY)를 모두 입력해 주세요.');
       return;
     }
-    if (!/^https?:\/\//i.test(cleanUrl)) {
-      setErrorMsg('올바른 웹앱 URL(https://script.google.com/macros/s/.../exec)을 입력해 주세요.');
+    if (!isValidGdriveWebAppUrl(cleanUrl)) {
+      setErrorMsg('올바른 Google Apps Script 웹앱 URL(https://script.google.com/macros/s/.../exec)을 입력해 주세요.');
       return;
     }
 
@@ -156,7 +164,13 @@ export function useDatSyncModal() {
     setIsLoading(true);
     try {
       const fetchUrl = buildGdriveFetchUrl(cleanUrl, cleanKey, false);
-      const resp = await fetch(fetchUrl);
+      const resp = await fetch(fetchUrl, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!resp.ok) {
+        throw new Error(`Google Drive 요청 실패 (HTTP ${resp.status})`);
+      }
       const data = await resp.json();
       if (!data || !data.ok) {
         throw new Error(data?.error || 'Google Drive에서 .dat 파일을 불러오지 못했습니다.');
@@ -164,6 +178,14 @@ export function useDatSyncModal() {
       if (!data.base64) {
         throw new Error('응답에 파일 본문(base64)이 없습니다.');
       }
+      // 연결 성공 시에만 URL/비밀번호를 안전하게 저장
+      saveGdriveConfig({
+        url: cleanUrl,
+        key: cleanKey,
+        autoEnabled,
+        intervalMinutes: autoInterval,
+        targets: autoTargets,
+      });
       const bytes = base64ToBytes(data.base64);
       const sig = `${data.id}|${data.updatedMs}|${data.size}`;
       await processDatBuffer(

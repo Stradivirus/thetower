@@ -4,6 +4,8 @@
  */
 
 const UTF8_DEC = new TextDecoder('utf-8');
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
 
 export class BinaryReader {
   u8a: Uint8Array;
@@ -21,8 +23,16 @@ export class BinaryReader {
   u16(): number { const v = this.dv.getUint16(this.off, true); this.off += 2; return v; }
   i32(): number { const v = this.dv.getInt32(this.off, true); this.off += 4; return v; }
   u32(): number { const v = this.dv.getUint32(this.off, true); this.off += 4; return v; }
-  i64(): number { const v = this.dv.getBigInt64(this.off, true); this.off += 8; return Number(v); }
-  u64(): number { const v = this.dv.getBigUint64(this.off, true); this.off += 8; return Number(v); }
+  i64(): number | bigint {
+    const v = this.dv.getBigInt64(this.off, true);
+    this.off += 8;
+    return v > MAX_SAFE_BIGINT || v < MIN_SAFE_BIGINT ? v : Number(v);
+  }
+  u64(): number | bigint {
+    const v = this.dv.getBigUint64(this.off, true);
+    this.off += 8;
+    return v > MAX_SAFE_BIGINT ? v : Number(v);
+  }
   f32(): number { const v = this.dv.getFloat32(this.off, true); this.off += 4; return v; }
   f64(): number { const v = this.dv.getFloat64(this.off, true); this.off += 8; return v; }
   read7(): number {

@@ -40,25 +40,6 @@ export const DISSONANCE_TYPE_NOTE: Record<number, string> = {
   4: 'Dissonant - Ultimate',
 };
 
-/**
- * 신규 일반 전투(토너먼트·불협화음 제외) 기록에만 선택한 뎀슬 메모('뎀슬 N')를 적용합니다.
- */
-export function applyDamageSliderNoteToReports(
-  reports: DatSyncReportItem[],
-  sliderLevel: number | null
-): DatSyncReportItem[] {
-  if (sliderLevel === null || !Number.isFinite(sliderLevel)) {
-    return reports;
-  }
-  const noteText = `뎀슬 ${sliderLevel}`;
-  return reports.map((r) => {
-    if (r.is_tournament || (r.notes && r.notes.trim() !== '')) {
-      return r;
-    }
-    return { ...r, notes: noteText };
-  });
-}
-
 export function mapDatBattleHistory(data: Record<string, any>): DatSyncReportItem[] {
   const list = data?.battleHistory;
   const items: any[] = Array.isArray(list?._items)

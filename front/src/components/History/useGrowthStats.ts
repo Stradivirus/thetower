@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
-import { getWeeklyStats, getWeeklyTrends, getMonthlyTrends } from '../../api/reports';
 import type { WeeklyStatsResponse, WeeklyTrendResponse, MonthlyTrendResponse } from '../../api/reports';
+import { useStatsCache } from '../../contexts/StatsCacheContext';
 
 // 백엔드 데이터 타입 (공통 필드 정의)
 interface BaseStat {
@@ -12,6 +12,7 @@ interface BaseStat {
 }
 
 export function useGrowthStats() {
+  const { getWeeklyStatsCached, getWeeklyTrendsCached, getMonthlyTrendsCached } = useStatsCache();
   const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [resourceType, setResourceType] = useState<'coin' | 'cell'>('coin');
 
@@ -28,45 +29,66 @@ export function useGrowthStats() {
   const [weeklyLoading, setWeeklyLoading] = useState(false);
   const [monthlyLoading, setMonthlyLoading] = useState(false);
 
-  // 1. 데이터 페칭 로직 (viewMode가 바뀔 때만 재호출)
+  // 1. 데이터 페칭 로직 (StatsCacheContext 캐시 + 중복 요청 방지 + 언마운트/전환 취소 가드)
   useEffect(() => {
-    if (viewMode === 'daily') {
-        const fetchDaily = async () => {
-            setDailyLoading(true);
-            try {
-                const res = await getWeeklyStats(dailyLimit);
-                setDailyData(res);
-            } catch (err) { console.error(err); } finally { setDailyLoading(false); }
-        };
-        fetchDaily();
-    }
-  }, [viewMode]);
+    if (viewMode !== 'daily') return;
+    let cancelled = false;
+    const load = async () => {
+      setDailyLoading(true);
+      try {
+        const res = await getWeeklyStatsCached(dailyLimit);
+        if (!cancelled) setDailyData(res);
+      } catch (err) {
+        if (!cancelled) console.error(err);
+      } finally {
+        if (!cancelled) setDailyLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, getWeeklyStatsCached, dailyLimit]);
 
   useEffect(() => {
-    if (viewMode === 'weekly') {
-      const fetchWeekly = async () => {
-        setWeeklyLoading(true);
-        try {
-          const res = await getWeeklyTrends(weeklyLimit);
-          setWeeklyData(res);
-        } catch (err) { console.error(err); } finally { setWeeklyLoading(false); }
-      };
-      fetchWeekly();
-    }
-  }, [viewMode]);
+    if (viewMode !== 'weekly') return;
+    let cancelled = false;
+    const load = async () => {
+      setWeeklyLoading(true);
+      try {
+        const res = await getWeeklyTrendsCached(weeklyLimit);
+        if (!cancelled) setWeeklyData(res);
+      } catch (err) {
+        if (!cancelled) console.error(err);
+      } finally {
+        if (!cancelled) setWeeklyLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, getWeeklyTrendsCached, weeklyLimit]);
 
   useEffect(() => {
-    if (viewMode === 'monthly') {
-      const fetchMonthly = async () => {
-        setMonthlyLoading(true);
-        try {
-          const res = await getMonthlyTrends(monthlyLimit);
-          setMonthlyData(res);
-        } catch (err) { console.error(err); } finally { setMonthlyLoading(false); }
-      };
-      fetchMonthly();
-    }
-  }, [viewMode]);
+    if (viewMode !== 'monthly') return;
+    let cancelled = false;
+    const load = async () => {
+      setMonthlyLoading(true);
+      try {
+        const res = await getMonthlyTrendsCached(monthlyLimit);
+        if (!cancelled) setMonthlyData(res);
+      } catch (err) {
+        if (!cancelled) console.error(err);
+      } finally {
+        if (!cancelled) setMonthlyLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, getMonthlyTrendsCached, monthlyLimit]);
 
   const isLoading = viewMode === 'daily' ? dailyLoading 
                   : viewMode === 'weekly' ? weeklyLoading 

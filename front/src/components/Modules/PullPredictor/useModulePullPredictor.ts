@@ -27,7 +27,28 @@ import {
   STANDARD_EPICS,
   type EpicPathResult,
 } from '../../../utils/modulePullEngine';
+import type {
+  CompactPullSaveData,
+  PullWorkerRequest,
+  PullWorkerResponse,
+} from '../../../utils/modulePull/pullWorker';
 import type { DetailSimData, LoadedSave, MatrixData } from './types';
+
+function extractCompactPullData(data: Record<string, any>): CompactPullSaveData {
+  return {
+    moduleRandom: {
+      s0: Number(data.moduleRandom?.s0 || 0),
+      s1: Number(data.moduleRandom?.s1 || 0),
+      s2: Number(data.moduleRandom?.s2 || 0),
+      s3: Number(data.moduleRandom?.s3 || 0),
+    },
+    modulePity: Number(data.modulePity || 0),
+    moduleRarePity: Number(data.moduleRarePity || 0),
+    ultimateWeaponLevel: Array.isArray(data.ultimateWeaponLevel) ? data.ultimateWeaponLevel : [],
+    cannonSubstatBans: data.cannonSubstatBans,
+    generatorSubstatBans: data.generatorSubstatBans,
+  };
+}
 
 export function useModulePullPredictor() {
   const [save, setSave] = useState<LoadedSave | null>(null);
@@ -113,6 +134,13 @@ export function useModulePullPredictor() {
     }
 
     const onCacheUpdated = () => {
+      const cached = getCachedDatSave();
+      if (!cached) {
+        setSave(null);
+        lastCacheTsRef.current = 0;
+        setErrorMsg(null);
+        return;
+      }
       syncFromCache();
     };
     window.addEventListener(DAT_CACHE_EVENT, onCacheUpdated);
@@ -147,7 +175,13 @@ export function useModulePullPredictor() {
     setErrorMsg(null);
     setIsLoading(true);
     try {
-      const resp = await fetch(buildGdriveFetchUrl(cfg.url, cfg.key, false));
+      const resp = await fetch(buildGdriveFetchUrl(cfg.url, cfg.key, false), {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!resp.ok) {
+        throw new Error(`Google Drive 요청 실패 (HTTP ${resp.status})`);
+      }
       const payload = await resp.json();
       if (!payload || !payload.ok || !payload.base64) {
         throw new Error(payload?.error || 'Google Drive에서 .dat 파일을 불러오지 못했습니다.');
@@ -174,9 +208,51 @@ export function useModulePullPredictor() {
     return (CORE_MODES.find((m) => m.id === mode) || CORE_MODES[0]).sample;
   };
 
-  const pathFinderResult = useMemo(() => {
-    if (!save) return { items: [] as EpicPathResult[], ms: 0 };
-    const t0 = performance.now();
+  const [pathFinderResult, setPathFinderResult] = useState<{ items: EpicPathResult[]; ms: number }>({
+    items: [],
+    ms: 0,
+  });
+  const [matrixData, setMatrixData] = useState<MatrixData | null>(null);
+
+  const workerRef = useRef<Worker | null>(null);
+  const pfReqIdRef = useRef(0);
+  const mxReqIdRef = useRef(0);
+
+  const compactSaveData = useMemo(
+    () => (save ? extractCompactPullData(save.data) : null),
+    [save]
+  );
+
+  // Web Worker 생명주기 관리 (언마운트 시 정리)
+  useEffect(() => {
+    if (typeof Worker === 'undefined') return;
+    const worker = new Worker(
+      new URL('../../../utils/modulePull/pullWorker.ts', import.meta.url),
+      { type: 'module' }
+    );
+    worker.onmessage = (event: MessageEvent<PullWorkerResponse>) => {
+      const msg = event.data;
+      if (msg.type === 'pathFinder' && msg.reqId === pfReqIdRef.current) {
+        setPathFinderResult({ items: msg.items, ms: msg.ms });
+      } else if (msg.type === 'matrix' && msg.reqId === mxReqIdRef.current) {
+        setMatrixData({ rows: msg.rows, minFirst: msg.minFirst, simCount: msg.simCount });
+      }
+    };
+    workerRef.current = worker;
+    return () => {
+      worker.terminate();
+      workerRef.current = null;
+    };
+  }, []);
+
+  // BFS 최단 경로 탐색을 Web Worker에서 비동기 실행 (메인 스레드 블로킹 제거)
+  useEffect(() => {
+    if (!save || !compactSaveData) {
+      pfReqIdRef.current += 1;
+      setPathFinderResult({ items: [], ms: 0 });
+      return;
+    }
+    const reqId = ++pfReqIdRef.current;
     const baseOpts = {
       target: pfTarget,
       maxSwitches: pfMaxSw,
@@ -187,40 +263,78 @@ export function useModulePullPredictor() {
       savedCoreMode: save.savedCoreMode,
       savedCoreBanIds: save.savedCoreBanIds,
     };
-    const items =
-      pfChain > 1
-        ? findFastestEpicChain(save.data, save.owned, { ...baseOpts, chainCount: pfChain })
-        : findFastestEpicPaths(save.data, save.owned, baseOpts);
-    return { items, ms: Math.round(performance.now() - t0) };
-  }, [save, pfTarget, pfChain, pfMaxSw, pfUnit, pfAllowCore, pfMaxPulls]);
+
+    if (workerRef.current) {
+      const req: PullWorkerRequest = {
+        type: 'pathFinder',
+        reqId,
+        data: compactSaveData,
+        owned: save.owned,
+        chainCount: pfChain,
+        baseOpts,
+      };
+      workerRef.current.postMessage(req);
+    } else {
+      const t0 = performance.now();
+      const items =
+        pfChain > 1
+          ? findFastestEpicChain(compactSaveData, save.owned, { ...baseOpts, chainCount: pfChain })
+          : findFastestEpicPaths(compactSaveData, save.owned, baseOpts);
+      setPathFinderResult({ items, ms: Math.round(performance.now() - t0) });
+    }
+  }, [save, compactSaveData, pfTarget, pfChain, pfMaxSw, pfUnit, pfAllowCore, pfMaxPulls]);
 
   useEffect(() => {
     setSelectedPathIdx(0);
   }, [pathFinderResult.items]);
 
-  const matrixData: MatrixData | null = useMemo(() => {
-    if (!save) return null;
+  // 15개 밴 매트릭스 시뮬레이션을 Web Worker에서 비동기 실행
+  useEffect(() => {
+    if (!save || !compactSaveData) {
+      mxReqIdRef.current += 1;
+      setMatrixData(null);
+      return;
+    }
+    const reqId = ++mxReqIdRef.current;
     const simCount = Math.max(count, 300);
-    const matchTarget = (idx: number) => {
-      if (pfTarget === 'any') return true;
-      if (pfTarget === 'non5') return !save.owned.fiveStar.has(idx);
-      return idx === Number(pfTarget);
-    };
-    let minFirst = Infinity;
-    const rows = ARMOR_PATTERNS.map((ap) =>
-      CORE_MODES.map((cm) => {
-        const sim = simulatePulls(save.data, save.owned, simCount, ap.sample, getEffectiveCoreBanIds(cm.id));
-        const epics = sim.rows.filter((r) => r.rarity === 4);
-        const firstMatch = epics.find((e) => matchTarget(e.idx)) || null;
-        const firstAny = epics[0] || null;
-        const firstN = firstMatch ? firstMatch.n : Infinity;
-        if (firstN < minFirst) minFirst = firstN;
-        return { ap, cm, epicsCount: epics.length, firstMatch, firstAny, firstN };
-      })
-    );
-    return { rows, minFirst, simCount };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [save, count, pfTarget]);
+
+    if (workerRef.current) {
+      const req: PullWorkerRequest = {
+        type: 'matrix',
+        reqId,
+        data: compactSaveData,
+        owned: save.owned,
+        simCount,
+        pfTarget,
+        savedCoreMode: save.savedCoreMode,
+        savedCoreBanIds: save.savedCoreBanIds,
+      };
+      workerRef.current.postMessage(req);
+    } else {
+      const matchTarget = (idx: number) => {
+        if (pfTarget === 'any') return true;
+        if (pfTarget === 'non5') return !save.owned.fiveStar.has(idx);
+        return idx === Number(pfTarget);
+      };
+      const getCoreBanIds = (mode: number) => {
+        if (mode === save.savedCoreMode) return save.savedCoreBanIds;
+        return (CORE_MODES.find((m) => m.id === mode) || CORE_MODES[0]).sample;
+      };
+      let minFirst = Infinity;
+      const rows = ARMOR_PATTERNS.map((ap) =>
+        CORE_MODES.map((cm) => {
+          const sim = simulatePulls(compactSaveData, save.owned, simCount, ap.sample, getCoreBanIds(cm.id));
+          const epics = sim.rows.filter((r) => r.rarity === 4);
+          const firstMatch = epics.find((e) => matchTarget(e.idx)) || null;
+          const firstAny = epics[0] || null;
+          const firstN = firstMatch ? firstMatch.n : Infinity;
+          if (firstN < minFirst) minFirst = firstN;
+          return { ap, cm, epicsCount: epics.length, firstMatch, firstAny, firstN };
+        })
+      );
+      setMatrixData({ rows, minFirst, simCount });
+    }
+  }, [save, compactSaveData, count, pfTarget]);
 
   const detailSim: DetailSimData | null = useMemo(() => {
     if (!save) return null;

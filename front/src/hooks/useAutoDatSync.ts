@@ -102,7 +102,13 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
 
     try {
       // 1) 초경량 메타 정보(?meta=1) 조회로 파일 변경 여부 먼저 확인 (단순 GET 유지)
-      const metaResp = await fetch(buildGdriveFetchUrl(cfg.url, cfg.key, true));
+      const metaResp = await fetch(buildGdriveFetchUrl(cfg.url, cfg.key, true), {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!metaResp.ok) {
+        throw new Error(`드라이브 메타 조회 실패 (HTTP ${metaResp.status})`);
+      }
       const meta = await metaResp.json();
       if (!meta || !meta.ok) {
         throw new Error(meta?.error || '드라이브 메타 조회 실패');
@@ -127,7 +133,13 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
         message: '동기화 중...',
       }));
 
-      const fullResp = await fetch(buildGdriveFetchUrl(cfg.url, cfg.key, false));
+      const fullResp = await fetch(buildGdriveFetchUrl(cfg.url, cfg.key, false), {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!fullResp.ok) {
+        throw new Error(`드라이브 파일 다운로드 실패 (HTTP ${fullResp.status})`);
+      }
       const full = await fullResp.json();
       if (!full || !full.ok || !full.base64) {
         throw new Error(full?.error || '드라이브 파일 다운로드 실패');

@@ -55,8 +55,7 @@ export function useModulesData() {
     instanceId: 1
   });
 
-  const { modules, progress, setModules } = useGameData();
-  const token = localStorage.getItem('access_token');
+  const { modules, progress, setModules, isLoggedIn } = useGameData();
 
   // modules 데이터 로드 시 프리셋 동기화 및 기존 부옵션 보존
   useEffect(() => {
@@ -89,7 +88,7 @@ export function useModulesData() {
       isOpen: false
     }));
 
-    if (token) {
+    if (isLoggedIn) {
       try {
         setIsSaving(true);
         const payload = generateSavePayload(newState, activePresetId, updatedPresets);
@@ -97,6 +96,7 @@ export function useModulesData() {
         setIsChanged(false);
       } catch (e: any) {
         console.error("Modal Save Failed", e);
+        alert(e?.message || '모듈 저장에 실패했습니다. 상단 저장 버튼으로 다시 시도해 주세요.');
       } finally {
         setIsSaving(false);
       }
@@ -105,7 +105,7 @@ export function useModulesData() {
 
   /** [전체 저장] 변경된 모듈 상태를 서버에 저장하고 요약 모달을 엽니다. (비로그인 시 요약 모달만 오픈) */
   const handleSaveProgress = async () => {
-    if (!token) {
+    if (!isLoggedIn) {
       setIsSummaryOpen(true);
       return;
     }
@@ -141,12 +141,14 @@ export function useModulesData() {
     setPresets(updatedPresets);
     setIsChanged(false);
 
-    if (token) {
+    if (isLoggedIn) {
       try {
         const payload = generateSavePayload(newState, targetId, updatedPresets);
         await saveModules(payload);
-      } catch (e) {
+      } catch (e: any) {
         console.warn("Silent preset save failed:", e);
+        setIsChanged(true);
+        alert(e?.message || '프리셋 저장에 실패했습니다.');
       }
     }
   };
@@ -292,7 +294,7 @@ export function useModulesData() {
   };
 
   return {
-    token,
+    token: isLoggedIn ? 'authenticated' : null,
     modules,
     progress,
     isChanged,

@@ -5,7 +5,8 @@
  */
 import React, { useState } from 'react';
 import { useGameData } from '../../contexts/GameDataContext';
-import { T } from '../../locales'; 
+import { API_BASE_URL, fetchWithAuth } from '../../utils/apiConfig';
+import { T } from '../../locales';
 
 export default function SupportButton() {
   const [isOpen, setIsOpen] = useState(false);
@@ -25,9 +26,8 @@ export default function SupportButton() {
 
     setStatus('sending');
     try {
-      const res = await fetch('/api/support', {
+      const res = await fetchWithAuth(`${API_BASE_URL}/support`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content }),
       });
 
@@ -70,7 +70,12 @@ export default function SupportButton() {
 
       {/* 문의 입력 모달 */}
       {isOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm transition-opacity">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={Text.MODAL_TITLE}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm transition-opacity"
+        >
           <div className="w-full max-w-sm rounded-xl bg-gray-800 p-6 shadow-2xl ring-1 ring-white/10">
             {status === 'success' ? (
               /* 전송 성공 피드백 화면 */

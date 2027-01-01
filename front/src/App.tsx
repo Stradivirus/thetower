@@ -3,22 +3,25 @@
  * 용도: 프론트엔드 최상위 컴포넌트
  * 기능: 라우팅 설정, 전역 상태(GameData) 공급, 인증 상태 관리 및 모달 제어
  */
-import { useState, useEffect, Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useParams, useNavigate } from 'react-router-dom';
 import { User, Eye } from 'lucide-react';
-import ReportInputModal from './components/Layout/ReportInput/ReportInputModal';
-import DatSyncModal from './components/Modal/DatSyncModal';
-import AuthModal from './components/Auth/AuthModal';
 import NavBar from './components/Layout/NavBar';
 import { GameDataProvider } from './contexts/GameDataContext';
 import { StatsCacheProvider } from './contexts/StatsCacheContext';
 import { ReportProvider } from './contexts/ReportContext';
 import SupportButton from './components/Layout/SupportButton';
 import { useAutoDatSync, type AutoSyncState } from './hooks/useAutoDatSync';
+import { clearCachedDatSave } from './utils/datSessionCache';
+import { clearLegacyUnscopedGdriveKeys, notifyGdriveConfigChanged } from './utils/gdriveSyncConfig';
 import { T } from './locales';
 
-// 지연 로딩을 위한 위젯 및 페이지 컴포넌트 임포트
-import TierRecordWidget from './components/Main/TierRecordWidget'; 
+// 지연 로딩을 위한 위젯, 페이지 및 모달 컴포넌트 임포트
+import TierRecordWidget from './components/Main/TierRecordWidget';
+
+const ReportInputModal = lazy(() => import('./components/Layout/ReportInput/ReportInputModal'));
+const DatSyncModal = lazy(() => import('./components/Modal/DatSyncModal'));
+const AuthModal = lazy(() => import('./components/Auth/AuthModal'));
 
 const MainPage = lazy(() => import('./pages/MainPage'));
 const AnalysisPage = lazy(() => import('./pages/AnalysisPage'));
@@ -154,31 +157,36 @@ function AppShell({
 
             {/* 리포트 상세 페이지 */}
             <Route path="/report/:date" element={<ReportDetailWrapper canView={canView} />} />
+
+            {/* 알 수 없는 경로는 메인으로 리다이렉트 */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </main>
 
-      {/* 리포트 입력 모달 */}
-      {isReportModalOpen && token && (
-        <ReportInputModal onClose={() => setIsReportModalOpen(false)} />
-      )}
+      <Suspense fallback={null}>
+        {/* 리포트 입력 모달 */}
+        {isReportModalOpen && token && (
+          <ReportInputModal onClose={() => setIsReportModalOpen(false)} />
+        )}
 
-      {/* playerInfo.dat Google Drive / 파일 동기화 모달 */}
-      {isDatSyncModalOpen && token && (
-        <DatSyncModal
-          onClose={() => setIsDatSyncModalOpen(false)}
-          autoSyncState={autoSyncState}
-        />
-      )}
+        {/* playerInfo.dat Google Drive / 파일 동기화 모달 */}
+        {isDatSyncModalOpen && token && (
+          <DatSyncModal
+            onClose={() => setIsDatSyncModalOpen(false)}
+            autoSyncState={autoSyncState}
+          />
+        )}
 
-      {/* 인증(로그인/회원가입) 모달 */}
-      {isAuthModalOpen && (
-        <AuthModal
-          onClose={() => setIsAuthModalOpen(false)}
-          onLoginSuccess={handleLoginSuccess}
-          onBrowse={handleBrowse}
-        />
-      )}
+        {/* 인증(로그인/회원가입) 모달 */}
+        {isAuthModalOpen && (
+          <AuthModal
+            onClose={() => setIsAuthModalOpen(false)}
+            onLoginSuccess={handleLoginSuccess}
+            onBrowse={handleBrowse}
+          />
+        )}
+      </Suspense>
       
       {/* 고객 지원(문의하기) 버튼 */}
       <SupportButton />
@@ -204,6 +212,22 @@ export default function App() {
     }
   }, []);
 
+  /** 
+   * 로그아웃 처리: 토큰·둘러보기·세션 .dat 캐시·레거시 로컬 데이터 초기화
+   */
+  const handleLogout = useCallback(() => {
+    clearCachedDatSave();
+    clearLegacyUnscopedGdriveKeys();
+    localStorage.removeItem('thetower_progress');
+    localStorage.removeItem('access_token');
+    sessionStorage.removeItem('guest_mode');
+    setIsReportModalOpen(false);
+    setIsDatSyncModalOpen(false);
+    setToken(null);
+    setIsGuest(false);
+    notifyGdriveConfigChanged();
+  }, []);
+
   // 인증 만료 이벤트 리스너 등록
   useEffect(() => {
     const handleAuthExpired = () => {
@@ -212,27 +236,19 @@ export default function App() {
     };
     window.addEventListener('auth:expired', handleAuthExpired);
     return () => window.removeEventListener('auth:expired', handleAuthExpired);
-  }, []);
+  }, [handleLogout]);
 
   /** 
-   * 로그아웃 처리: 토큰 및 둘러보기 상태 제거 후 초기화
-   */
-  const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    sessionStorage.removeItem('guest_mode');
-    setToken(null);
-    setIsGuest(false);
-  };
-
-  /** 
-   * 로그인 성공 콜백: 토큰 저장, 둘러보기 해제 및 모달 닫기
+   * 로그인 성공 콜백: 이전 세션 .dat 캐시 정리, 토큰 저장, 둘러보기 해제 및 모달 닫기
    */
   const handleLoginSuccess = (accessToken: string) => {
+    clearCachedDatSave();
     sessionStorage.removeItem('guest_mode');
     setIsGuest(false);
     localStorage.setItem('access_token', accessToken);
     setToken(accessToken);
     setIsAuthModalOpen(false);
+    notifyGdriveConfigChanged();
   };
 
   /**
