@@ -10,20 +10,32 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from dotenv import load_dotenv
 
 import crud
 from database import get_db
+from models import User
 
 # 환경 변수 로드
 load_dotenv()
 
-# JWT 설정
-SECRET_KEY = os.getenv("SECRET_KEY", "secret_key_fallback")
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 30))
-OWNER_USERNAME = os.getenv("OWNER_USERNAME", "test")
+# JWT 설정 (미설정·빈 문자열·약한 기본값 차단)
+ALLOWED_ALGORITHMS = {"HS256", "HS384", "HS512"}
+
+SECRET_KEY = (os.getenv("SECRET_KEY") or "").strip()
+if not SECRET_KEY or SECRET_KEY == "secret_key_fallback" or len(SECRET_KEY) < 16:
+    raise RuntimeError(
+        "SECRET_KEY 환경변수가 설정되지 않았거나 안전하지 않습니다 (최소 16자 이상 필요)."
+    )
+
+ALGORITHM = (os.getenv("ALGORITHM") or "HS256").strip()
+if ALGORITHM not in ALLOWED_ALGORITHMS:
+    raise RuntimeError(f"허용되지 않은 JWT ALGORITHM입니다: {ALGORITHM}")
+
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES") or 30)
+OWNER_USERNAME = (os.getenv("OWNER_USERNAME") or "test").strip()
 
 # 비밀번호 해싱 설정 (Bcrypt)
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -86,13 +98,24 @@ async def get_current_user(
     if user is None:
         raise credentials_exception
 
-    # 마지막 로그인 기록이 없거나 3시간 이상 경과한 경우 한국 시간(KST)으로 갱신
+    # 마지막 로그인 기록이 없거나 3시간 이상 경과한 경우 조건부 원자적 UPDATE (병렬 GET 요청 시 락 경합 최소화)
     kst = timezone(timedelta(hours=9))
     now = datetime.now(kst).replace(tzinfo=None)
-    if user.last_login is None or (now - user.last_login) >= timedelta(hours=3):
-        user.last_login = now
-        await db.commit()
-        await db.refresh(user)
+    threshold = now - timedelta(hours=3)
+    if user.last_login is None or user.last_login <= threshold:
+        stmt_touch = (
+            update(User)
+            .where(
+                User.id == user.id,
+                or_(User.last_login.is_(None), User.last_login <= threshold),
+            )
+            .values(last_login=now)
+            .execution_options(synchronize_session=False)
+        )
+        res_touch = await db.execute(stmt_touch)
+        if res_touch.rowcount and res_touch.rowcount > 0:
+            await db.commit()
+            user.last_login = now
 
     return user
 

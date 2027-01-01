@@ -3,12 +3,15 @@
 용도: 전투 기록(Battle Report) 생성(V2 전용), 수정, 삭제 및 월별 요약 갱신 로직
 기능: BattleMain + BattleMainV2 + BattleDetailV2 단일 트랜잭션 저장, 삭제(Cascade + 최고기록 재계산), 메모/토너 플래그 수정
 """
+import logging
 from datetime import datetime
 from sqlalchemy import select, update, func
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from models import BattleMain, BattleMainV2, BattleDetailV2, MonthlySummary
 from .max_wave import recalculate_tier_record
+
+logger = logging.getLogger(__name__)
 
 
 async def update_monthly_summary_add(
@@ -78,9 +81,9 @@ def _resolve_is_tournament(
     notes: str = None,
     explicit_flag: bool = None,
 ) -> bool:
-    """명시적 플래그 또는 티어('+')/메모 키워드 기반으로 토너먼트 기록 여부를 판별합니다."""
-    if explicit_flag is True:
-        return True
+    """명시적 플래그(True/False) 또는 티어('+')/메모 키워드 기반으로 토너먼트 기록 여부를 판별합니다."""
+    if explicit_flag is not None:
+        return bool(explicit_flag)
     tier_str = str(tier or "").strip()
     if "+" in tier_str:
         return True
@@ -141,7 +144,11 @@ async def create_battle_record(
         res_existing_main = await db.execute(stmt_existing_main)
         existing_main = res_existing_main.scalars().first()
 
+        prev_tier = None
+        prev_wave = 0
         if existing_main:
+            prev_tier = str(existing_main.tier or "")
+            prev_wave = int(existing_main.wave or 0)
             await update_monthly_summary_remove(
                 db,
                 user_id,
@@ -160,7 +167,7 @@ async def create_battle_record(
             battle_main.reroll_shards_earned or 0,
         )
 
-        await db.merge(battle_main)
+        merged_main = await db.merge(battle_main)
 
         # 2. BattleMainV2 저장 (merge로 중복 처리)
         main_v2 = BattleMainV2(
@@ -218,15 +225,22 @@ async def create_battle_record(
             )
             db.add(detail_v2)
 
+        # 기존 기록을 더 낮은 웨이브로 덮어쓴 경우 티어 최고기록 재계산
+        if prev_tier and int(battle_main.wave or 0) < prev_wave:
+            await db.flush()
+            await recalculate_tier_record(db, prev_tier, prev_wave, commit=False)
+
         if commit:
             await db.commit()
-        return battle_main
+        return merged_main
 
     except Exception as e:
         if commit:
             await db.rollback()
-        print(f"❌ [Save Error] 트랜잭션 롤백됨: {e}")
-        return None
+            logger.exception("Save Error - 트랜잭션 롤백됨")
+            return None
+        logger.exception("Save Error - 배치 트랜잭션 예외 전파")
+        raise
 
 
 async def delete_battle_record(db: AsyncSession, battle_date: datetime, user_id: int) -> bool:
@@ -258,10 +272,10 @@ async def delete_battle_record(db: AsyncSession, battle_date: datetime, user_id:
             await db.commit()
             return True
         return False
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        print(f"❌ [Delete Error] 삭제 트랜잭션 롤백됨: {e}")
-        return False
+        logger.exception("Delete Error - 삭제 트랜잭션 롤백됨")
+        raise
 
 
 async def update_battle_memo(db: AsyncSession, battle_date: datetime, user_id: int, notes: str) -> bool:
@@ -278,10 +292,10 @@ async def update_battle_memo(db: AsyncSession, battle_date: datetime, user_id: i
             await db.commit()
             return True
         return False
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        print(f"❌ [Memo Update Error] 메모 수정 트랜잭션 롤백됨: {e}")
-        return False
+        logger.exception("Memo Update Error - 메모 수정 트랜잭션 롤백됨")
+        raise
 
 
 async def update_battle_tournament(
@@ -303,7 +317,7 @@ async def update_battle_tournament(
             await db.commit()
             return True
         return False
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        print(f"❌ [Tournament Toggle Error] 토너 여부 수정 롤백됨: {e}")
-        return False
+        logger.exception("Tournament Toggle Error - 토너 여부 수정 롤백됨")
+        raise

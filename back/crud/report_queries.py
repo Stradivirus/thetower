@@ -20,6 +20,7 @@ QUERY_REPORTS_WITH_RATIOS = """
         m.killer,
         m.damage_dealt,
         m.damage_taken,
+        m.total_enemies,
         m.notes,
         m.is_tournament,
         m.created_at,

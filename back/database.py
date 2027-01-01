@@ -28,7 +28,8 @@ engine = create_async_engine(
     pool_size=3,
     max_overflow=9,
     pool_recycle=3600,
-    pool_pre_ping=True
+    pool_pre_ping=True,
+    connect_args={"connect_timeout": 10},
 )
 SessionLocal = async_sessionmaker(autocommit=False, autoflush=False, bind=engine, class_=AsyncSession, expire_on_commit=False)
 
@@ -39,7 +40,4 @@ async def get_db():
     비동기 DB 세션을 생성하고 반환합니다.
     """
     async with SessionLocal() as db:
-        try:
-            yield db
-        finally:
-            await db.close()
+        yield db

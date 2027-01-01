@@ -5,6 +5,7 @@
 기능: 숫자 단위 변환, 날짜 파싱, 섹션별 데이터 추출 및 표준화
 """
 import re
+from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from mappings import (
     KEY_MAP,
@@ -18,43 +19,55 @@ from mappings import (
     STATS_JSON_SECTIONS,
 )
 
+# MySQL Numeric(65, 0) 최대 저장 가능 정수
+MAX_NUMERIC_65 = 10**65 - 1
+
+_UNIT_EXPONENTS = {
+    'az': 111, 'ay': 108, 'ax': 105, 'aw': 102, 'av': 99, 'au': 96, 'at': 93, 'as': 90,
+    'ar': 87, 'aq': 84, 'ap': 81, 'ao': 78, 'an': 75, 'am': 72, 'al': 69, 'ak': 66,
+    'aj': 63, 'ai': 60, 'ah': 57, 'ag': 54, 'af': 51, 'ae': 48, 'ad': 45, 'ac': 42,
+    'ab': 39, 'aa': 36,
+    'D': 33, 'd': 33, 'N': 30, 'n': 30, 'O': 27, 'o': 27,
+    'S': 24, 's': 21, 'Q': 18, 'q': 15,
+    'T': 12, 't': 12, 'B': 9, 'b': 9, 'M': 6, 'm': 6, 'K': 3, 'k': 3,
+}
+_SORTED_SUFFIXES = sorted(_UNIT_EXPONENTS.keys(), key=len, reverse=True)
+
+
 def parse_number(value_str: str):
     """
-    게임 특유의 숫자 단위(K, M, B, T 등)를 정수형으로 변환
-    :param value_str: 변환할 문자열 (예: '1.5M', '23.4B')
-    :return: 변환된 정수값
+    게임 특유의 숫자 단위(K, M, B, T, ..., az)를 Decimal 기반 정밀 연산으로 정수 변환합니다.
+    - float 정밀도 손실(>2^53) 및 'ax' 단위 손상 버그 방지
+    - MySQL Numeric(65, 0) 상한을 초과하는 값은 안전하게 클램핑
     """
-    if not value_str: return 0
-    if isinstance(value_str, (int, float)): return int(value_str)
-    
-    # 기호 및 공백 제거
-    clean_str = str(value_str).strip().replace('$', '').replace('X', '').replace('x', '')
-    
-    # 대괄호로 둘러싸인 백분율 정보 제거 (예: "358.72K [90.6%]" -> "358.72K")
-    clean_str = re.sub(r'\[.*?\]', '', clean_str).strip()
-    
-    # 단위 매핑 (대소문자 구분 없음)
-    multipliers = {
-        'az': 10**111, 'ay': 10**108, 'ax': 10**105, 'aw': 10**102, 'av': 10**99, 'au': 10**96, 'at': 10**93, 'as': 10**90, 'ar': 10**87, 'aq': 10**84, 'ap': 10**81, 'ao': 10**78, 'an': 10**75, 'am': 10**72, 'al': 10**69, 'ak': 10**66, 'aj': 10**63, 'ai': 10**60, 'ah': 10**57, 'ag': 10**54, 'af': 10**51, 'ae': 10**48, 'ad': 10**45,
-        'ac': 10**42, 'ab': 10**39, 'aa': 10**36,
-        'D': 10**33, 'd': 10**33, 'N': 10**30, 'n': 10**30, 'O': 10**27, 'o': 10**27,
-        'S': 10**24, 's': 10**21, 'Q': 10**18, 'q': 10**15,
-        'T': 10**12, 't': 10**12, 'B': 10**9, 'b': 10**9, 'M': 10**6, 'm': 10**6, 'K': 10**3, 'k': 10**3
-    }
-    
-    multiplier = 1
-    # 긴 접미사부터 매칭 시도
-    sorted_suffixes = sorted(multipliers.keys(), key=len, reverse=True)
-    
-    for suffix in sorted_suffixes:
+    if not value_str:
+        return 0
+    if isinstance(value_str, int):
+        return min(value_str, MAX_NUMERIC_65)
+    if isinstance(value_str, float):
+        return min(int(value_str), MAX_NUMERIC_65)
+
+    # 대괄호로 둘러싸인 백분율 정보 및 통화 기호 제거 (예: "358.72K [90.6%]" -> "358.72K")
+    clean_str = re.sub(r'\[.*?\]', '', str(value_str)).replace('$', '').strip()
+
+    # 선행 배수 기호(예: "x2.5") 제거, 단 2글자 단위 'ax'의 끝 'x'는 보존
+    if clean_str.startswith(('x', 'X')):
+        clean_str = clean_str[1:].strip()
+    elif clean_str.endswith(('x', 'X')) and not clean_str.endswith('ax'):
+        clean_str = clean_str[:-1].strip()
+
+    exp = 0
+    for suffix in _SORTED_SUFFIXES:
         if clean_str.endswith(suffix):
-            multiplier = multipliers[suffix]
-            clean_str = clean_str[:-len(suffix)]
+            exp = _UNIT_EXPONENTS[suffix]
+            clean_str = clean_str[:-len(suffix)].strip()
             break
-            
+
     try:
-        return int(float(clean_str.replace(',', '')) * multiplier)
-    except ValueError:
+        dec_val = Decimal(clean_str.replace(',', '')) * (Decimal(10) ** exp)
+        result = int(dec_val)
+        return min(result, MAX_NUMERIC_65) if result > 0 else max(result, -MAX_NUMERIC_65)
+    except (InvalidOperation, ValueError):
         return 0
 
 def parse_date(date_str: str) -> datetime:
@@ -72,7 +85,7 @@ def parse_date(date_str: str) -> datetime:
         if match:
             month, day, year, hour, minute = match.groups()
             return datetime(int(year), int(month), int(day), int(hour), int(minute))
-    except:
+    except ValueError:
         pass
 
     # 2. 영문 포맷 시도: "Feb 10, 2026 13:12"
@@ -86,7 +99,7 @@ def parse_date(date_str: str) -> datetime:
             month_str, day, year, hour, minute = match.groups()
             month = months.get(month_str[:3], 1)
             return datetime(int(year), month, int(day), int(hour), int(minute))
-    except:
+    except ValueError:
         pass
         
     return datetime.now()

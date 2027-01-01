@@ -3,6 +3,7 @@
 용도: 티어별 최고 웨이브 기록 조회 API 라우터 (비동기 리팩토링)
 기능: 전 서버 최고 기록과 내 최고 기록을 병합하여 반환
 """
+import re
 from typing import List
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,8 +46,13 @@ async def get_max_waves(
 
     my_map = {}
     for tier_str, wave_val in my_records_query:
-        if tier_str and tier_str.isdigit():
-            my_map[int(tier_str)] = wave_val
+        if not tier_str or wave_val is None:
+            continue
+        m = re.search(r"\d+", str(tier_str))
+        if m:
+            t_num = int(m.group(0))
+            w_num = int(wave_val)
+            my_map[t_num] = max(my_map.get(t_num, 0), w_num)
 
     # 3. 데이터 병합 (티어 기준으로 서버 기록과 개인 기록 매칭)
     all_tiers = set(global_map.keys()) | set(my_map.keys())

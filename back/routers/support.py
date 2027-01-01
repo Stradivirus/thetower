@@ -4,8 +4,11 @@
 기능: 사용자의 문의 내용을 받아 슬랙(Slack)으로 비동기 스레드 전송
 """
 import asyncio
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from auth import get_current_user
+from limiter import limiter
+from models import User
 from slack import send_inquiry
 
 router = APIRouter(
@@ -13,21 +16,27 @@ router = APIRouter(
     tags=["support"]
 )
 
+
 class InquiryRequest(BaseModel):
-    """문의 요청 데이터 모델"""
-    content: str
+    """문의 요청 데이터 모델 (최대 2,000자 제한)"""
+    content: str = Field(..., min_length=1, max_length=2000)
+
 
 @router.post("")
-async def create_inquiry(request: InquiryRequest):
+@limiter.limit("5/minute")
+async def create_inquiry(
+    request: Request,
+    payload: InquiryRequest,
+    current_user: User = Depends(get_current_user),
+):
     """
-    사용자 문의 접수 API
-    - 프론트엔드에서 받은 문의 내용을 슬랙 채널로 즉시 전송합니다.
-    - 이벤트 루프 블로킹 방지를 위해 asyncio.to_thread를 사용합니다.
+    사용자 문의 접수 API (로그인 필수 + IP당 분당 5회 제한)
+    - 프론트엔드에서 받은 문의 내용을 슬랙 채널로 비동기 스레드 전송합니다.
     """
-    if not request.content:
+    cleaned = payload.content.strip()
+    if not cleaned:
         raise HTTPException(status_code=400, detail="내용을 입력해주세요.")
 
-    # 슬랙 전송 유틸리티를 별도 스레드에서 안전하게 호출
-    await asyncio.to_thread(send_inquiry, request.content)
-    
+    await asyncio.to_thread(send_inquiry, cleaned, current_user.username)
+
     return {"message": "문의가 성공적으로 접수되었습니다."}

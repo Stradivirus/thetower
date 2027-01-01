@@ -5,13 +5,9 @@
 """
 import re
 from mappings import (
-    KEY_MAP,
-    SECTION_MAP,
     EXCLUDE_TOP_DAMAGE,
     V2_LINE_THRESHOLD,
     SECTION_MAP_V2,
-    KEY_MAP_V2_REPORT,
-    KEY_MAP_V2_RECORDS,
     DAMAGE_JSON_SECTIONS,
     STATS_JSON_SECTIONS,
 )
@@ -216,7 +212,6 @@ def _calculate_top_damages_v2(damage_section: dict) -> list:
     V2는 '투사체 대미지' 형태가 아닌 '투사체' 형태로 키가 존재함
     '입힌 대미지'와 숫자가 아닌 항목은 제외
     """
-    import re
     candidates = []
     
     # 제외 목록 소문화

@@ -3,7 +3,7 @@
 용도: Pydantic 모델을 이용한 데이터 검증(Validation) 및 응답(Response) 스키마 정의
 구조: 인증, 게임 데이터, 전투 리포트, 통계, 뷰 모델
 """
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 
@@ -22,8 +22,7 @@ class UserResponse(UserBase):
     """사용자 정보 응답 스키마"""
     id: int
     last_login: Optional[datetime] = None
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class Token(BaseModel):
     """JWT 토큰 응답 스키마"""
@@ -44,8 +43,7 @@ class ProgressBase(BaseModel):
 class ProgressResponse(ProgressBase):
     """게임 진행 상황 응답 스키마"""
     updated_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class UserModulesBase(BaseModel):
     inventory_json: Dict[str, Any]
@@ -54,8 +52,7 @@ class UserModulesBase(BaseModel):
 class UserModulesResponse(UserModulesBase):
     """모듈 인벤토리 응답 스키마"""
     updated_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # =================================================================
 # 3. 전투 기록 관련 스키마 (Battle Report)
@@ -116,8 +113,7 @@ class BattleMainResponse(BaseModel):
     death_wave_ratio: Optional[str] = None
     spotlight_ratio: Optional[str] = None
     golden_bot_ratio: Optional[str] = None
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class BattleDetailResponse(BaseModel):
     """전투 기록 상세 JSON 응답 스키마"""
@@ -126,8 +122,7 @@ class BattleDetailResponse(BaseModel):
     enemy_json: Dict[str, Any] = {}
     bot_json: Dict[str, Any] = {}
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FullReportResponse(BaseModel):
     """전투 기록 요약 + 상세 통합 응답 스키마"""
@@ -198,8 +193,7 @@ class TierRecordSchema(BaseModel):
     max_wave: int
     my_wave: int = 0  # 사용자의 해당 티어 최고 기록
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 # =================================================================
 # V2 전투 기록 관련 스키마
@@ -232,8 +226,7 @@ class BattleMainV2Schema(BaseModel):
     orb_active: Optional[int] = None
     bh_active: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class BattleDetailV2Schema(BaseModel):
@@ -246,8 +239,7 @@ class BattleDetailV2Schema(BaseModel):
     currency_json: Dict[str, Any] = {}
     kill_source_json: Dict[str, Any] = {}
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class FullReportV2Response(BaseModel):
@@ -278,8 +270,7 @@ class TournamentAnalysisItem(BaseModel):
     enemy_json: Dict[str, Any] = {}
     kill_source_json: Dict[str, Any] = {}
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class GtPlusAnalysisItem(BaseModel):
@@ -313,8 +304,7 @@ class GtPlusAnalysisItem(BaseModel):
     dw_active: int = 0
     gb_active: int = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # =================================================================
@@ -380,9 +370,9 @@ class DatSyncReportItem(BaseModel):
 
 
 class DatSyncRequest(BaseModel):
-    """playerInfo.dat 전투/티어 일괄 동기화 요청"""
-    reports: List[DatSyncReportItem] = []
-    highest_waves: Dict[int, int] = {}
+    """playerInfo.dat 전투/티어 일괄 동기화 요청 (최대 1,000건 제한)"""
+    reports: List[DatSyncReportItem] = Field(default_factory=list, max_length=1000)
+    highest_waves: Dict[int, int] = Field(default_factory=dict)
     dry_run: bool = False
 
 

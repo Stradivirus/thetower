@@ -3,6 +3,7 @@
 용도: 시스템 자동화 작업(Cron Jobs) 정의 (비동기 리팩토링)
 기능: 월간 통계 결산 리포트 및 미활동(유령) 유저 탐지 알림
 """
+import asyncio
 from sqlalchemy import text
 from database import SessionLocal
 from slack import send_slack_notification
@@ -24,7 +25,7 @@ async def report_monthly_stats():
             last_month_end = this_month_start
             last_month_start = (last_month_end - timedelta(days=1)).replace(day=1)
             
-            # PostgreSQL 기반 집계 쿼리 수행
+            # MySQL 기반 집계 쿼리 수행
             sql = text("""
                 SELECT
                     (SELECT COUNT(*) FROM users) as total_users,
@@ -56,14 +57,14 @@ async def report_monthly_stats():
                 f"• 새로 쌓인 기록: `+{result.new_records:,}개`"
             )
             
-            # Slack 알림 전송
-            send_slack_notification(f"{title}\n{content}")
+            # Slack 알림 전송 (이벤트 루프 블로킹 방지)
+            await asyncio.to_thread(send_slack_notification, f"{title}\n{content}")
             print(f"[System] {month_str} 월간 리포트 전송 완료")
     
         except Exception as e:
             error_msg = f"⚠️ [오류] 월간 통계 집계 실패: {e}"
             print(error_msg)
-            send_slack_notification(error_msg)
+            await asyncio.to_thread(send_slack_notification, error_msg)
 
 async def report_ghost_users():
     """
@@ -77,18 +78,14 @@ async def report_ghost_users():
         try:
             cutoff_login = datetime.now() - timedelta(days=30)
 
-            # 전투(battle), 연구(progress), 모듈(modules) 기록이 모두 0이고 최근 1달 내 접속 기록이 없는 계정 스캔
+            # 전투(battle), 연구(progress), 모듈(modules) 기록이 모두 없고 최근 1달 내 접속 기록이 없는 계정 스캔 (NOT EXISTS 최적화)
             sql = text("""
                 SELECT u.id, u.username, u.last_login
                 FROM users u
-                LEFT JOIN battle_mains b ON u.id = b.owner_id
-                LEFT JOIN user_progress p ON u.id = p.user_id
-                LEFT JOIN user_modules m ON u.id = m.user_id
-                WHERE u.last_login IS NULL OR u.last_login < :cutoff_login
-                GROUP BY u.id, u.username, u.last_login
-                HAVING COUNT(b.battle_date) = 0 
-                   AND COUNT(p.user_id) = 0 
-                   AND COUNT(m.user_id) = 0
+                WHERE (u.last_login IS NULL OR u.last_login < :cutoff_login)
+                  AND NOT EXISTS (SELECT 1 FROM battle_mains b WHERE b.owner_id = u.id)
+                  AND NOT EXISTS (SELECT 1 FROM user_progress p WHERE p.user_id = u.id)
+                  AND NOT EXISTS (SELECT 1 FROM user_modules m WHERE m.user_id = u.id)
                 ORDER BY u.id ASC;
             """)
             
@@ -117,10 +114,10 @@ async def report_ghost_users():
                 f"```{user_text}```"
             )
             
-            send_slack_notification(msg)
+            await asyncio.to_thread(send_slack_notification, msg)
             print(f"[System] 유령 계정 리포트 전송 완료 ({ghost_count}명)")
     
         except Exception as e:
             error_msg = f"⚠️ [오류] 유령 계정 스캔 실패: {e}"
             print(error_msg)
-            send_slack_notification(error_msg)
+            await asyncio.to_thread(send_slack_notification, error_msg)

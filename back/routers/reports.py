@@ -3,12 +3,13 @@
 용도: 전투 기록(Battle Report) 관련 API 라우터 (비동기 리팩토링)
 기능: 리포트 생성(텍스트 파싱), 조회(최근/목록/통계/상세), 최고 기록 연동 및 삭제
 """
-from fastapi import APIRouter, Depends, HTTPException, Form, BackgroundTasks
+import asyncio
+import logging
+from fastapi import APIRouter, Depends, HTTPException, Form, BackgroundTasks, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db, SessionLocal
 from schemas import (
     BattleMainResponse,
-    FullReportResponse,
     FullReportV2Response,
     WeeklyStatsResponse,
     WeeklyTrendResponse,
@@ -25,11 +26,13 @@ from parser_v2 import is_v2, parse_battle_report_v2
 from datetime import datetime
 from typing import List, Optional
 from models import User
-from auth import get_current_user, get_current_or_guest_user
+from auth import get_current_user, get_current_or_guest_user, OWNER_USERNAME
+from limiter import limiter
 import slack
 import re
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
+logger = logging.getLogger(__name__)
 
 async def _notify_milestone_in_background():
     """백그라운드에서 전체 전투 기록 개수를 확인하고 50건 단위일 때 Slack 알림을 전송합니다."""
@@ -38,9 +41,9 @@ async def _notify_milestone_in_background():
             total_count = await crud.count_reports(bg_db)
             if total_count > 0 and total_count % 50 == 0:
                 msg = f"⚔️ [New Record] {total_count}번째 전투 기록이 등록되었습니다!"
-                slack.send_slack_notification(msg)
-    except Exception as e:
-        print(f"Notification Error: {e}")
+                await asyncio.to_thread(slack.send_slack_notification, msg)
+    except Exception:
+        logger.exception("Milestone notification error")
 
 # =================================================================
 # 1. 생성 (POST) - 리포트 텍스트 파싱 및 저장
@@ -64,6 +67,9 @@ async def create_report(
     - 50건 단위 기록 발생 시 Slack 알림 전송 (Background Task)
     """
     try:
+        if len(report_text) > 200_000:
+            raise HTTPException(status_code=400, detail="리포트 텍스트 크기가 허용 한도를 초과했습니다.")
+
         # 1. 버전 감지 및 파싱
         is_v2_report = is_v2(report_text)
         if not is_v2_report:
@@ -113,14 +119,21 @@ async def create_report(
         return result
 
     except HTTPException:
+        await db.rollback()
         raise
-    except Exception as e:
-        print(f"Report Creation Error: {e}")
+    except ValueError as e:
+        await db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        await db.rollback()
+        logger.exception("Report Creation Error")
+        raise HTTPException(status_code=500, detail="리포트 저장 중 서버 오류가 발생했습니다.")
 
 
 @router.post("/sync-dat", response_model=DatSyncResponse)
+@limiter.limit("30/minute")
 async def sync_dat_reports(
+    request: Request,
     payload: DatSyncRequest,
     background_tasks: BackgroundTasks = None,
     db: AsyncSession = Depends(get_db),
@@ -139,13 +152,18 @@ async def sync_dat_reports(
             reports=report_dicts,
             highest_waves=payload.highest_waves,
             dry_run=payload.dry_run,
+            allow_highest_waves=(current_user.username == OWNER_USERNAME),
         )
         if not payload.dry_run and result.get("inserted_count", 0) > 0 and background_tasks:
             background_tasks.add_task(_notify_milestone_in_background)
         return result
-    except Exception as e:
-        print(f"Dat Sync Error: {e}")
+    except HTTPException:
+        raise
+    except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Dat Sync Error")
+        raise HTTPException(status_code=500, detail="동기화 처리 중 서버 오류가 발생했습니다.")
 
 # =================================================================
 # 2. 통계 및 목록 조회
@@ -183,8 +201,8 @@ async def get_recent_reports(
 
 @router.get("/history", response_model=List[BattleMainResponse])
 async def get_history_reports(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=10000),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_or_guest_user)
 ):
@@ -193,7 +211,7 @@ async def get_history_reports(
 
 @router.get("/weekly-stats", response_model=WeeklyStatsResponse)
 async def get_weekly_stats_api(
-    limit: int = 7,
+    limit: int = Query(7, ge=1, le=365),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_or_guest_user)
 ):
@@ -202,7 +220,7 @@ async def get_weekly_stats_api(
 
 @router.get("/weekly-trends", response_model=WeeklyTrendResponse)
 async def get_weekly_trends_api(
-    limit: int = 8,
+    limit: int = Query(8, ge=1, le=52),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_or_guest_user)
 ):
@@ -211,7 +229,7 @@ async def get_weekly_trends_api(
 
 @router.get("/monthly-trends", response_model=MonthlyTrendResponse)
 async def get_monthly_trends_api(
-    limit: int = 6,
+    limit: int = Query(6, ge=1, le=60),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_or_guest_user)
 ):
@@ -283,6 +301,11 @@ async def delete_report(
         return {"status": "success", "message": "Record deleted successfully"}
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid date format")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Delete Report Error")
+        raise HTTPException(status_code=500, detail="기록 삭제 중 서버 오류가 발생했습니다.")
 
 @router.put("/{battle_date}/memo")
 async def update_memo(
@@ -300,6 +323,11 @@ async def update_memo(
         return {"status": "success", "message": "Memo updated successfully"}
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid date format")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Update Memo Error")
+        raise HTTPException(status_code=500, detail="메모 수정 중 서버 오류가 발생했습니다.")
 
 @router.put("/{battle_date}/tournament")
 async def update_tournament_flag(
@@ -317,3 +345,8 @@ async def update_tournament_flag(
         return {"status": "success", "is_tournament": bool(is_tournament)}
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid date format")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Update Tournament Flag Error")
+        raise HTTPException(status_code=500, detail="토너먼트 여부 수정 중 서버 오류가 발생했습니다.")

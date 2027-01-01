@@ -19,15 +19,10 @@ from apscheduler.triggers.cron import CronTrigger
 from cron_jobs import report_monthly_stats, report_ghost_users
 from slack import send_slack_notification
 
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-
-# Rate Limit 설정: IP당 분당 300회 제한
-limiter = Limiter(
-    key_func=get_remote_address,
-    default_limits=["600/minute"]
-)
+from slowapi.middleware import SlowAPIMiddleware
+from limiter import limiter
 
 from sqlalchemy import text
 
@@ -45,7 +40,7 @@ async def sync_monthly_summaries():
         if count == 0:
             print("[System] 🔄 monthly_summaries 테이블 마이그레이션 집계 시작...")
             await conn.execute(text("""
-                INSERT INTO monthly_summaries (owner_id, month_key, count, total_coins, total_cells, total_shards)
+                INSERT IGNORE INTO monthly_summaries (owner_id, month_key, count, total_coins, total_cells, total_shards)
                 SELECT 
                     owner_id,
                     DATE_FORMAT(battle_date, '%Y-%m') as month_key,
@@ -65,19 +60,18 @@ scheduler = AsyncIOScheduler()
 async def lifespan(app: FastAPI):
     """
     FastAPI 애플리케이션 수명 주기 관리
-    - 서버 시작 시: 스케줄러 잠금 획득 및 작업 등록, 테이블 생성, 요약 테이블 초기화
+    - 서버 시작 시: 파일 잠금 획득 워커만 테이블 초기화·마이그레이션·스케줄러 등록 수행
     - 서버 종료 시: 스케줄러 및 DB 커넥션 풀 정리
     """
-    # 비동기로 테이블 생성
-    await init_models()
-    # 요약 테이블 마이그레이션 초기화
-    await sync_monthly_summaries()
-
-    # 1. 파일 잠금 (Lock) - 워커가 여러 개여도 1명만 실행하도록 보장
+    # 1. 파일 잠금 (Lock) - 멀티 워커 기동 레이스 및 스케줄러 중복 실행 방지
     lock_file = open("scheduler.lock", "w")
     try:
         # 비차단(LOCK_NB) 모드로 잠금 시도 -> 실패하면 IOError 발생
         fcntl.lockf(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        # 잠금을 획득한 메인 워커에서만 테이블 생성 및 초기 요약 마이그레이션 수행
+        await init_models()
+        await sync_monthly_summaries()
         
         # --- [스케줄러 등록] 잠금을 획득한 메인 워커만 실행 ---
         
@@ -111,22 +105,31 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="The Tower Battle Reports API", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
-# CORS 미들웨어 설정
+# CORS 미들웨어 설정 (CORS_ORIGINS 환경변수로 쉼표 구분 오버라이드 지원)
+_default_cors_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://towerreport.o-r.kr",
+    "https://towerreport.o-r.kr",
+    "https://origin.towerreport.o-r.kr",
+    "http://localhost",
+    "http://frontend",
+]
+_env_cors = os.getenv("CORS_ORIGINS", "").strip()
+_cors_origins = [o.strip() for o in _env_cors.split(",") if o.strip()] if _env_cors else _default_cors_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://towerreport.o-r.kr",
-        "https://towerreport.o-r.kr",
-        "http://localhost",
-        "http://frontend"
-    ],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# fire-and-forget 백그라운드 태스크 GC 방지용 참조 집합
+_background_tasks: set[asyncio.Task] = set()
 
 @app.middleware("http")
 async def add_process_time_header(request: Request, call_next):
@@ -140,12 +143,14 @@ async def add_process_time_header(request: Request, call_next):
     # 응답 헤더에 소요 시간 추가 (디버깅용)
     response.headers["X-Process-Time"] = f"{process_time:.2f}ms"
 
-    # 5000ms 초과 시 슬랙 알림 (비동기 처리로 API 응답에 영향 없음)
+    # 5000ms 초과 시 슬랙 알림 (태스크 참조 유지로 GC 중단 방지)
     if process_time > 5000:
         path = request.url.path
         method = request.method
         msg = f"⏱️ *Slow API Alert*\n- *Path*: {method} {path}\n- *Duration*: {process_time:.2f}ms (Limit: 5000ms)"
-        asyncio.create_task(asyncio.to_thread(send_slack_notification, msg))
+        task = asyncio.create_task(asyncio.to_thread(send_slack_notification, msg))
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
         
     return response
 

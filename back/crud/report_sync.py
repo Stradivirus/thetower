@@ -3,13 +3,17 @@
 용도: playerInfo.dat 기반 전투 기록 및 티어 최고 기록 일괄 동기화 로직
 기능: 시간대 차이(±24시간) 포함 중복 판별, dry_run 미리보기, 단일 트랜잭션 일괄 저장 및 TierRecord 갱신
 """
+from collections import defaultdict
 from datetime import datetime, timedelta
+import logging
 import re
-from sqlalchemy import select
+from sqlalchemy import select, func
+from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from models import BattleMain, TierRecord
-from .max_wave import update_tier_record
-from .report import create_battle_record
+from models import BattleMain, BattleMainV2, BattleDetailV2, MonthlySummary, TierRecord
+from .report import _resolve_is_tournament
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_tier_num(tier_val: str) -> str:
@@ -63,12 +67,17 @@ def _match_duplicate_reason(existing_rows: list, incoming_dt: datetime, item: di
     return None
 
 
+MAX_VALID_TIER = 30
+MAX_VALID_WAVE = 100_000
+
+
 async def sync_dat_battle_records(
     db: AsyncSession,
     user_id: int,
     reports: list[dict],
     highest_waves: dict[int, int] | None = None,
     dry_run: bool = False,
+    allow_highest_waves: bool = False,
 ) -> dict:
     """
     playerInfo.dat에서 추출한 전투 기록과 티어 최고 기록을 일괄 동기화합니다.
@@ -107,7 +116,8 @@ async def sync_dat_battle_records(
     # 날짜 오름차순 정렬 (월별 요약·동일 배치 중복 체크 안정성)
     parsed_items.sort(key=lambda pair: pair[0])
 
-    existing_rows = []
+    existing_by_key: dict[tuple[str, int], list[dict]] = defaultdict(list)
+    seen_dates: set[datetime] = set()
     if parsed_items:
         min_dt = parsed_items[0][0] - timedelta(hours=26)
         max_dt = parsed_items[-1][0] + timedelta(hours=26)
@@ -125,18 +135,21 @@ async def sync_dat_battle_records(
         )
         res_existing = await db.execute(stmt_existing)
         for row in res_existing.all():
-            existing_rows.append({
+            entry = {
                 "battle_date": row.battle_date,
                 "tier": row.tier,
                 "wave": row.wave,
                 "real_time": row.real_time,
                 "coin_earned": row.coin_earned or 0,
                 "total_enemies": row.total_enemies or 0,
-            })
+            }
+            existing_by_key[(_normalize_tier_num(row.tier), int(row.wave or 0))].append(entry)
+            seen_dates.add(row.battle_date)
 
     to_insert = []
     for dt, item in parsed_items:
-        dup_reason = _match_duplicate_reason(existing_rows, dt, item)
+        key = (_normalize_tier_num(item.get("tier", "")), int(item.get("wave") or 0))
+        dup_reason = _match_duplicate_reason(existing_by_key.get(key, []), dt, item)
         if dup_reason:
             skipped_items.append({
                 "battle_date": dt.isoformat(),
@@ -147,7 +160,7 @@ async def sync_dat_battle_records(
             continue
 
         # 동일 battle_date PK 충돌이 다른 티어/웨이브로 발생한 극단적 경우 1분 이동 방지 대신 스킵
-        if any(ex["battle_date"] == dt for ex in existing_rows):
+        if dt in seen_dates:
             skipped_items.append({
                 "battle_date": dt.isoformat(),
                 "tier": str(item.get("tier") or ""),
@@ -157,7 +170,8 @@ async def sync_dat_battle_records(
             continue
 
         to_insert.append((dt, item))
-        existing_rows.append({
+        seen_dates.add(dt)
+        existing_by_key[key].append({
             "battle_date": dt,
             "tier": item.get("tier", ""),
             "wave": item.get("wave", 0),
@@ -166,23 +180,27 @@ async def sync_dat_battle_records(
             "total_enemies": item.get("total_enemies", 0),
         })
 
-    # 티어 최고 기록 후보 병합 (highest_waves + 신규 전투 기록)
+    # 티어 최고 기록 후보 병합
+    # - highest_waves 직접 반영은 소유자 계정(allow_highest_waves=True) + 합리적 상한 범위 내에만 허용
+    # - 일반 계정은 실제 검증·저장되는 신규 전투 기록(to_insert) 기준으로만 TierRecord 갱신
     candidate_tiers: dict[int, int] = {}
-    for k, v in (highest_waves or {}).items():
-        try:
-            t_num = int(k)
-            w_num = int(v)
-            if t_num > 0 and w_num > 0:
-                candidate_tiers[t_num] = max(candidate_tiers.get(t_num, 0), w_num)
-        except (TypeError, ValueError):
-            continue
+    if allow_highest_waves:
+        for k, v in (highest_waves or {}).items():
+            try:
+                t_num = int(k)
+                w_num = int(v)
+                if 1 <= t_num <= MAX_VALID_TIER and 1 <= w_num <= MAX_VALID_WAVE:
+                    candidate_tiers[t_num] = max(candidate_tiers.get(t_num, 0), w_num)
+            except (TypeError, ValueError):
+                continue
 
     for _, item in to_insert:
         t_str = _normalize_tier_num(item.get("tier", ""))
         w_num = int(item.get("wave") or 0)
-        if t_str.isdigit() and w_num > 0:
+        if t_str.isdigit() and 1 <= w_num <= MAX_VALID_WAVE:
             t_num = int(t_str)
-            candidate_tiers[t_num] = max(candidate_tiers.get(t_num, 0), w_num)
+            if 1 <= t_num <= MAX_VALID_TIER:
+                candidate_tiers[t_num] = max(candidate_tiers.get(t_num, 0), w_num)
 
     tier_updated_count = 0
     tiers_to_update: list[tuple[int, int]] = []
@@ -209,73 +227,133 @@ async def sync_dat_battle_records(
         }
 
     try:
-        for dt, item in to_insert:
-            parsed_data = {
-                "main": {
-                    "battle_date": dt,
-                    "tier": _normalize_tier_num(item.get("tier", "1")) or "1",
-                    "wave": int(item.get("wave") or 0),
-                    "game_time": str(item.get("game_time") or ""),
-                    "real_time": str(item.get("real_time") or ""),
-                    "coin_earned": int(item.get("coin_earned") or 0),
-                    "coins_per_hour": int(item.get("coins_per_hour") or 0),
-                    "cells_earned": int(item.get("cells_earned") or 0),
-                    "reroll_shards_earned": int(item.get("reroll_shards_earned") or 0),
-                    "best_coins_per_minute": int(item.get("best_coins_per_minute") or 0),
-                    "killer": str(item.get("killer") or ""),
-                    "damage_dealt": str(item.get("damage_dealt") or "0"),
-                    "damage_taken": str(item.get("damage_taken") or "0"),
-                    "total_enemies": int(item.get("total_enemies") or 0),
-                    "death_wave_kills": int(item.get("death_wave_kills") or 0),
-                    "spotlight_kills": int(item.get("spotlight_kills") or 0),
-                    "golden_bot_kills": int(item.get("golden_bot_kills") or 0),
-                    "top_damages": list(item.get("top_damages") or []),
-                },
-                "main_v2": {
-                    "battle_date": dt,
-                    "cells_per_hour": int(item.get("cells_per_hour") or 0),
-                    "max_wave_skip": int(item.get("max_wave_skip") or 0),
-                    "best_skip_coins": int(item.get("best_skip_coins") or 0),
-                    "best_skip_cells": int(item.get("best_skip_cells") or 0),
-                    "max_smart_missile_stack": int(item.get("max_smart_missile_stack") or 0),
-                    "max_golden_combo": int(item.get("max_golden_combo") or 0),
-                    "best_golden_combo_coins": int(item.get("best_golden_combo_coins") or 0),
-                    "max_inner_mine_charge": int(item.get("max_inner_mine_charge") or 0),
-                    "golden_combo_coins": int(item.get("golden_combo_coins") or 0),
-                    "golden_tower_coins": int(item.get("golden_tower_coins") or 0),
-                    "wave_skip_coins": int(item.get("wave_skip_coins") or 0),
-                    "orb_coins": int(item.get("orb_coins") or 0),
-                    "coin_per_wave": int(item.get("coin_per_wave") or 0),
-                    "gt_kills": int(item.get("gt_kills") or 0),
-                    "orb_kills": int(item.get("orb_kills") or 0),
-                    "cl_kills": int(item.get("cl_kills") or 0),
-                    "orb_active": int(item.get("orb_active") or 0),
-                    "bh_active": int(item.get("bh_active") or 0),
-                },
-                "detail_v2": {
-                    "battle_date": dt,
-                    "damage_json": item.get("damage_json") or {},
-                    "utility_json": item.get("utility_json") or {},
-                    "stats_json": item.get("stats_json") or {},
-                    "enemy_json": item.get("enemy_json") or {},
-                    "coin_json": item.get("coin_json") or {},
-                    "currency_json": item.get("currency_json") or {},
-                    "kill_source_json": item.get("kill_source_json") or {},
-                },
-            }
-            created = await create_battle_record(
-                db,
-                parsed_data,
-                user_id,
-                notes=item.get("notes"),
-                commit=False,
-                is_tournament=bool(item.get("is_tournament", False)),
-            )
-            if created:
-                inserted_dates.append(dt.isoformat())
+        # 1. 신규 BattleMain / BattleMainV2 / BattleDetailV2 벌크 생성 및 월간 요약 증분 집계
+        new_mains: list[BattleMain] = []
+        new_main_v2s: list[BattleMainV2] = []
+        new_detail_v2s: list[BattleDetailV2] = []
+        monthly_deltas: dict[str, list[int]] = {}
 
+        for dt, item in to_insert:
+            tier_norm = _normalize_tier_num(item.get("tier", "1")) or "1"
+            notes_val = item.get("notes")
+            explicit_tourney = True if item.get("is_tournament") else None
+            is_tourney = _resolve_is_tournament(
+                tier=tier_norm,
+                notes=notes_val,
+                explicit_flag=explicit_tourney,
+            )
+
+            coins_val = int(item.get("coin_earned") or 0)
+            cells_val = int(item.get("cells_earned") or 0)
+            shards_val = int(item.get("reroll_shards_earned") or 0)
+
+            new_mains.append(
+                BattleMain(
+                    battle_date=dt,
+                    owner_id=user_id,
+                    tier=tier_norm,
+                    wave=int(item.get("wave") or 0),
+                    game_time=str(item.get("game_time") or ""),
+                    real_time=str(item.get("real_time") or ""),
+                    coin_earned=coins_val,
+                    coins_per_hour=int(item.get("coins_per_hour") or 0),
+                    cells_earned=cells_val,
+                    reroll_shards_earned=shards_val,
+                    best_coins_per_minute=int(item.get("best_coins_per_minute") or 0),
+                    killer=str(item.get("killer") or ""),
+                    damage_dealt=str(item.get("damage_dealt") or "0"),
+                    damage_taken=str(item.get("damage_taken") or "0"),
+                    total_enemies=int(item.get("total_enemies") or 0),
+                    death_wave_kills=int(item.get("death_wave_kills") or 0),
+                    spotlight_kills=int(item.get("spotlight_kills") or 0),
+                    golden_bot_kills=int(item.get("golden_bot_kills") or 0),
+                    top_damages=list(item.get("top_damages") or []),
+                    notes=notes_val,
+                    is_tournament=is_tourney,
+                )
+            )
+            new_main_v2s.append(
+                BattleMainV2(
+                    battle_date=dt,
+                    owner_id=user_id,
+                    cells_per_hour=int(item.get("cells_per_hour") or 0),
+                    max_wave_skip=int(item.get("max_wave_skip") or 0),
+                    best_skip_coins=int(item.get("best_skip_coins") or 0),
+                    best_skip_cells=int(item.get("best_skip_cells") or 0),
+                    max_smart_missile_stack=int(item.get("max_smart_missile_stack") or 0),
+                    max_golden_combo=int(item.get("max_golden_combo") or 0),
+                    best_golden_combo_coins=int(item.get("best_golden_combo_coins") or 0),
+                    max_inner_mine_charge=int(item.get("max_inner_mine_charge") or 0),
+                    golden_combo_coins=int(item.get("golden_combo_coins") or 0),
+                    golden_tower_coins=int(item.get("golden_tower_coins") or 0),
+                    wave_skip_coins=int(item.get("wave_skip_coins") or 0),
+                    orb_coins=int(item.get("orb_coins") or 0),
+                    coin_per_wave=int(item.get("coin_per_wave") or 0),
+                    gt_kills=int(item.get("gt_kills") or 0),
+                    orb_kills=int(item.get("orb_kills") or 0),
+                    cl_kills=int(item.get("cl_kills") or 0),
+                    orb_active=int(item.get("orb_active") or 0),
+                    bh_active=int(item.get("bh_active") or 0),
+                )
+            )
+            new_detail_v2s.append(
+                BattleDetailV2(
+                    battle_date=dt,
+                    owner_id=user_id,
+                    damage_json=item.get("damage_json") or {},
+                    utility_json=item.get("utility_json") or {},
+                    stats_json=item.get("stats_json") or {},
+                    enemy_json=item.get("enemy_json") or {},
+                    coin_json=item.get("coin_json") or {},
+                    currency_json=item.get("currency_json") or {},
+                    kill_source_json=item.get("kill_source_json") or {},
+                )
+            )
+
+            m_key = dt.strftime("%Y-%m")
+            acc = monthly_deltas.get(m_key)
+            if acc is None:
+                monthly_deltas[m_key] = [1, coins_val, cells_val, shards_val]
+            else:
+                acc[0] += 1
+                acc[1] += coins_val
+                acc[2] += cells_val
+                acc[3] += shards_val
+
+            inserted_dates.append(dt.isoformat())
+
+        # 부모(BattleMain) 먼저 flush 후 자식(BattleMainV2, BattleDetailV2) 벌크 삽입
+        if new_mains:
+            db.add_all(new_mains)
+            await db.flush()
+            db.add_all(new_main_v2s)
+            db.add_all(new_detail_v2s)
+
+        # 2. 월별 요약 대장: 월당 1회 원자적 MySQL UPSERT
+        for m_key, (cnt, coins_sum, cells_sum, shards_sum) in monthly_deltas.items():
+            stmt_summary = mysql_insert(MonthlySummary).values(
+                month_key=m_key,
+                owner_id=user_id,
+                count=cnt,
+                total_coins=coins_sum,
+                total_cells=cells_sum,
+                total_shards=shards_sum,
+            )
+            stmt_summary = stmt_summary.on_duplicate_key_update(
+                count=MonthlySummary.count + cnt,
+                total_coins=MonthlySummary.total_coins + coins_sum,
+                total_cells=MonthlySummary.total_cells + cells_sum,
+                total_shards=MonthlySummary.total_shards + shards_sum,
+            )
+            await db.execute(stmt_summary)
+
+        # 3. 티어 최고 기록: 원자적 MySQL UPSERT (GREATEST로 Lost Update 방지)
         for t_num, w_num in tiers_to_update:
-            await update_tier_record(db, tier=t_num, wave=w_num, commit=False)
+            stmt_tier = mysql_insert(TierRecord).values(tier=t_num, max_wave=w_num)
+            stmt_tier = stmt_tier.on_duplicate_key_update(
+                max_wave=func.greatest(TierRecord.max_wave, w_num)
+            )
+            await db.execute(stmt_tier)
 
         await db.commit()
         return {
@@ -287,7 +365,7 @@ async def sync_dat_battle_records(
             "inserted_dates": inserted_dates,
             "skipped_items": skipped_items,
         }
-    except Exception as e:
+    except Exception:
         await db.rollback()
-        print(f"❌ [Dat Sync Error] 일괄 동기화 롤백됨: {e}")
+        logger.exception("Dat Sync Error - 일괄 동기화 롤백됨")
         raise

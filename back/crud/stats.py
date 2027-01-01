@@ -4,10 +4,8 @@
 기능: 일간/주간/월간 자원 획득 통계 조회 및 성장률 계산 (SQL Window 함수 활용)
 """
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import func, text
-from models import BattleMain
+from sqlalchemy import text
 from datetime import datetime, timedelta, timezone
-import calendar
 
 def get_today_utc():
     """UTC 기준 오늘 자정 날짜를 반환합니다."""
@@ -113,7 +111,8 @@ async def get_weekly_trends(db: AsyncSession, user_id: int, limit: int = 8):
     }
 
     windows = []
-    for i in range(limit, 0, -1):
+    # 가장 오래된 표시 주차의 성장률 기준이 될 (limit + 1)번째 주까지 포함해 합산
+    for i in range(limit + 1, 0, -1):
         w_start = target_date - timedelta(days=(i * 7) - 1)
 
         total_coins = 0
@@ -134,9 +133,15 @@ async def get_weekly_trends(db: AsyncSession, user_id: int, limit: int = 8):
     trend_stats = []
     prev_coins = None
     prev_cells = None
-    for window in windows:
+    for idx, window in enumerate(windows):
         coins = window["total_coins"]
         cells = window["total_cells"]
+
+        # 첫 번째(limit + 1번째 과거) 구간은 직전 주 기준값으로만 사용하고 응답 목록에는 제외
+        if idx == 0:
+            prev_coins = coins
+            prev_cells = cells
+            continue
 
         coin_growth = 0.0
         cell_growth = 0.0

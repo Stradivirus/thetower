@@ -47,11 +47,25 @@ def send_slack_notification(message: str):
     payload = {"text": message}
     _send_to_slack(SLACK_WEBHOOK_URL, payload)
 
-def send_inquiry(content: str):
+def _escape_slack_mrkdwn(text: str) -> str:
+    """Slack mrkdwn 특수문자(&, <, >)를 이스케이프해 멘션/링크 인젝션을 차단합니다."""
+    return (
+        str(text or "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
+def send_inquiry(content: str, sender: str | None = None):
     """
-    사용자 문의 사항을 Slack의 Block Kit 형식을 사용하여 미려하게 전송
+    사용자 문의 사항을 Slack의 Block Kit 형식을 사용하여 안전하게 전송
     :param content: 문의 내용 문자열
+    :param sender: 문의 작성자 아이디 (선택)
     """
+    safe_content = _escape_slack_mrkdwn(content[:2000])
+    sender_line = f"*👤 작성자:* `{_escape_slack_mrkdwn(sender)}`\n" if sender else ""
+
     # Slack Block Kit 구성
     blocks = [
         {
@@ -69,7 +83,7 @@ def send_inquiry(content: str):
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": f"*📝 문의 내용:*\n{content}"
+                "text": f"{sender_line}*📝 문의 내용:*\n{safe_content}"
             }
         },
     ]

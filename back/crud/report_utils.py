@@ -4,7 +4,6 @@
 기능: DB 로우 데이터를 응답용 딕셔너리로 변환 (MySQL Raw SQL 조회 시 JSON 문자열 파싱 포함)
 """
 import json
-from .utils import parse_game_number_safe 
 
 def row_to_report_dict(row):
     """
@@ -43,6 +42,7 @@ def row_to_report_dict(row):
         "killer": row.killer,
         "damage_dealt": row.damage_dealt,
         "damage_taken": row.damage_taken,
+        "total_enemies": int(getattr(row, "total_enemies", 0) or 0),
         "notes": row.notes,
         "is_tournament": bool(getattr(row, "is_tournament", False)),
         
