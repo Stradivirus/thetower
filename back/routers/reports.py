@@ -6,6 +6,7 @@
 import asyncio
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Form, BackgroundTasks, Query, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db, SessionLocal
 from schemas import (
@@ -22,6 +23,7 @@ from schemas import (
 )
 import crud
 from crud import max_wave as max_wave_crud
+from crud.report_sync import MAX_VALID_TIER, MAX_VALID_WAVE
 from parser_v2 import is_v2, parse_battle_report_v2
 from datetime import datetime
 from typing import List, Optional
@@ -50,7 +52,9 @@ async def _notify_milestone_in_background():
 # =================================================================
 
 @router.post("/", response_model=BattleMainResponse)
+@limiter.limit("60/minute")
 async def create_report(
+    request: Request,
     report_text: str = Form(...),
     notes: Optional[str] = Form(None),
     is_tournament: Optional[bool] = Form(None),
@@ -104,7 +108,7 @@ async def create_report(
             tier_val = int(tier_match.group()) if tier_match else 0
             wave_val = int(main_data.get('wave', 0))
 
-            if tier_val > 0 and wave_val > 0:
+            if 1 <= tier_val <= MAX_VALID_TIER and 1 <= wave_val <= MAX_VALID_WAVE:
                 await max_wave_crud.update_tier_record(db, tier=tier_val, wave=wave_val, commit=False)
         except Exception as e:
             print(f"Max Wave Update Skipped: {e}")
@@ -159,6 +163,11 @@ async def sync_dat_reports(
         return result
     except HTTPException:
         raise
+    except IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail="동일한 기록의 동기화가 동시에 진행 중입니다. 잠시 후 다시 시도해 주세요.",
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:

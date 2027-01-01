@@ -223,24 +223,35 @@ export function useModulePullPredictor() {
     [save]
   );
 
-  // Web Worker 생명주기 관리 (언마운트 시 정리)
+  // Web Worker 생명주기 관리 (생성/실행 실패 시 안전 폴백)
   useEffect(() => {
     if (typeof Worker === 'undefined') return;
-    const worker = new Worker(
-      new URL('../../../utils/modulePull/pullWorker.ts', import.meta.url),
-      { type: 'module' }
-    );
-    worker.onmessage = (event: MessageEvent<PullWorkerResponse>) => {
-      const msg = event.data;
-      if (msg.type === 'pathFinder' && msg.reqId === pfReqIdRef.current) {
-        setPathFinderResult({ items: msg.items, ms: msg.ms });
-      } else if (msg.type === 'matrix' && msg.reqId === mxReqIdRef.current) {
-        setMatrixData({ rows: msg.rows, minFirst: msg.minFirst, simCount: msg.simCount });
-      }
-    };
-    workerRef.current = worker;
+    let worker: Worker | null = null;
+    try {
+      worker = new Worker(
+        new URL('../../../utils/modulePull/pullWorker.ts', import.meta.url),
+        { type: 'module' }
+      );
+      worker.onmessage = (event: MessageEvent<PullWorkerResponse>) => {
+        const msg = event.data;
+        if (msg.type === 'pathFinder' && msg.reqId === pfReqIdRef.current) {
+          setPathFinderResult({ items: msg.items, ms: msg.ms });
+        } else if (msg.type === 'matrix' && msg.reqId === mxReqIdRef.current) {
+          setMatrixData({ rows: msg.rows, minFirst: msg.minFirst, simCount: msg.simCount });
+        } else if (msg.type === 'error') {
+          setErrorMsg(`예측 계산 오류: ${msg.message}`);
+        }
+      };
+      worker.onerror = () => {
+        worker?.terminate();
+        workerRef.current = null;
+      };
+      workerRef.current = worker;
+    } catch {
+      workerRef.current = null;
+    }
     return () => {
-      worker.terminate();
+      worker?.terminate();
       workerRef.current = null;
     };
   }, []);

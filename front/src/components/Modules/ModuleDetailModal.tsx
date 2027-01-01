@@ -151,7 +151,11 @@ export default function ModuleDetailModal({
                 </button>
                 {viewMode !== 'equipped' && selectedInstanceId === 2 && (
                   <button
-                    onClick={handleDeleteSecondInstance}
+                    onClick={() => {
+                      if (confirm('2호기를 삭제하시겠습니까?')) {
+                        handleDeleteSecondInstance();
+                      }
+                    }}
                     disabled={isSaving}
                     className="p-1 rounded text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
                     title="2호기 삭제"

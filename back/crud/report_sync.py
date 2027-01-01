@@ -234,11 +234,12 @@ async def sync_dat_battle_records(
         monthly_deltas: dict[str, list[int]] = {}
 
         for dt, item in to_insert:
-            tier_norm = _normalize_tier_num(item.get("tier", "1")) or "1"
+            raw_tier = str(item.get("tier") or "")
+            tier_norm = _normalize_tier_num(raw_tier) or "1"
             notes_val = item.get("notes")
             explicit_tourney = True if item.get("is_tournament") else None
             is_tourney = _resolve_is_tournament(
-                tier=tier_norm,
+                tier=raw_tier,
                 notes=notes_val,
                 explicit_flag=explicit_tourney,
             )

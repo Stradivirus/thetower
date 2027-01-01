@@ -12,7 +12,7 @@ interface BaseStat {
 }
 
 export function useGrowthStats() {
-  const { getWeeklyStatsCached, getWeeklyTrendsCached, getMonthlyTrendsCached } = useStatsCache();
+  const { cacheVersion, getWeeklyStatsCached, getWeeklyTrendsCached, getMonthlyTrendsCached } = useStatsCache();
   const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [resourceType, setResourceType] = useState<'coin' | 'cell'>('coin');
 
@@ -48,7 +48,7 @@ export function useGrowthStats() {
     return () => {
       cancelled = true;
     };
-  }, [viewMode, getWeeklyStatsCached, dailyLimit]);
+  }, [viewMode, cacheVersion, getWeeklyStatsCached, dailyLimit]);
 
   useEffect(() => {
     if (viewMode !== 'weekly') return;
@@ -68,7 +68,7 @@ export function useGrowthStats() {
     return () => {
       cancelled = true;
     };
-  }, [viewMode, getWeeklyTrendsCached, weeklyLimit]);
+  }, [viewMode, cacheVersion, getWeeklyTrendsCached, weeklyLimit]);
 
   useEffect(() => {
     if (viewMode !== 'monthly') return;
@@ -88,7 +88,7 @@ export function useGrowthStats() {
     return () => {
       cancelled = true;
     };
-  }, [viewMode, getMonthlyTrendsCached, monthlyLimit]);
+  }, [viewMode, cacheVersion, getMonthlyTrendsCached, monthlyLimit]);
 
   const isLoading = viewMode === 'daily' ? dailyLoading 
                   : viewMode === 'weekly' ? weeklyLoading 

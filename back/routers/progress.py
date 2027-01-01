@@ -3,10 +3,11 @@
 용도: 사용자 게임 진행도(카드, UW 등) 관리 API 라우터 (비동기 리팩토링)
 기능: 내 진행도 조회 및 동기화(저장)
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 import schemas, crud
+from limiter import limiter
 from models import User
 from auth import get_current_user, get_current_or_guest_user
 
@@ -27,7 +28,9 @@ async def get_progress(
     }
 
 @router.post("/", response_model=schemas.ProgressResponse)
+@limiter.limit("60/minute")
 async def save_progress(
+    request: Request,
     data: schemas.ProgressBase,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)

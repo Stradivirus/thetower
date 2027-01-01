@@ -225,7 +225,7 @@ def _calculate_top_damages_v2(damage_section: dict) -> list:
         if clean_name.lower() in exclude_list_lower or key.lower() in exclude_list_lower:
             continue
         
-        raw_val = parse_number(str(val))
+        raw_val = parse_number(str(val), clamp=False)
         if raw_val > 0:
             candidates.append({'name': clean_name, 'raw': raw_val})
 

@@ -27,6 +27,11 @@ export function useStonesData(token: string | null) {
   // 계획 담기 모드 활성화 여부
   const [isPlanMode, setIsPlanMode] = useState(false);
 
+  // 계정/토큰 전환 시 이전 계정의 저장 스냅샷 초기화
+  useEffect(() => {
+    setLastSavedProgress({});
+  }, [token]);
+
   // 초기 로드 시 현재 진행도를 마지막 저장 상태로 설정
   useEffect(() => {
     if (Object.keys(progress).length > 0 && Object.keys(lastSavedProgress).length === 0) {

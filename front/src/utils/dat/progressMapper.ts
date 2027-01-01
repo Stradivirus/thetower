@@ -95,6 +95,13 @@ export function reconcileStonePlanWithDat(
 
   // 키별 소진할 레벨 수(budget) 계산
   const removeBudget = new Map<string, number>();
+  const planHasLevelOneTarget = new Set<string>();
+  for (const item of rawPlan as StonePlanItem[]) {
+    if (Number(item.targetValue) === 1) {
+      planHasLevelOneTarget.add(item.key);
+    }
+  }
+
   const allKeys = new Set<string>([
     ...Object.keys(existingProgress || {}),
     ...Object.keys(nextProgress || {}),
@@ -110,14 +117,19 @@ export function reconcileStonePlanWithDat(
       return;
     }
 
-    const isBaseOneStat =
-      key.startsWith('base_') ||
-      key.startsWith('plus_') ||
-      (key.startsWith('module_') && !key.startsWith('module_lab_'));
+    const isModuleEffStat = key.startsWith('module_') && !key.startsWith('module_lab_');
+    const isBaseOneStat = key.startsWith('base_') || key.startsWith('plus_') || isModuleEffStat;
 
     if (isBaseOneStat) {
       const prevLv = Number(existingProgress?.[key] || 0);
       const nextLv = Number(nextProgress?.[key] || 0);
+      // 모듈 효율 스탯이 0에서 시작해 계획표에 0->1 항목이 직접 들어있다면 0 기준으로 소진
+      if (isModuleEffStat && prevLv === 0 && planHasLevelOneTarget.has(key)) {
+        if (nextLv > 0) {
+          removeBudget.set(key, nextLv);
+        }
+        return;
+      }
       if (nextLv > 1) {
         const effectivePrev = Math.max(1, prevLv);
         if (nextLv > effectivePrev) {

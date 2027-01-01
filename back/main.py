@@ -22,7 +22,7 @@ from slack import send_slack_notification
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
-from limiter import limiter
+from limiter import limiter, GlobalRateLimitMiddleware
 
 from sqlalchemy import text
 
@@ -64,32 +64,31 @@ async def lifespan(app: FastAPI):
     - 서버 종료 시: 스케줄러 및 DB 커넥션 풀 정리
     """
     # 1. 파일 잠금 (Lock) - 멀티 워커 기동 레이스 및 스케줄러 중복 실행 방지
+    #    BlockingIOError만 락 실패로 간주하여 init_models()/sync_monthly_summaries()의 DB 네트워크 오류를 삼키지 않도록 분리
     lock_file = open("scheduler.lock", "w")
+    has_lock = False
     try:
-        # 비차단(LOCK_NB) 모드로 잠금 시도 -> 실패하면 IOError 발생
         fcntl.lockf(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        has_lock = True
+    except BlockingIOError:
+        print("[System] Sub Worker: 스케줄러 이미 실행 중 -> Pass")
 
+    if has_lock:
         # 잠금을 획득한 메인 워커에서만 테이블 생성 및 초기 요약 마이그레이션 수행
         await init_models()
         await sync_monthly_summaries()
-        
+
         # --- [스케줄러 등록] 잠금을 획득한 메인 워커만 실행 ---
-        
         # Job 1: 월간 결산 (매월 1일 09:00 KST)
         trigger_stats = CronTrigger(day=1, hour=9, minute=0, timezone="Asia/Seoul")
         scheduler.add_job(report_monthly_stats, trigger_stats, id="monthly_stats")
-        
+
         # Job 2: 유령 계정 체크 (매월 1일 09:05 KST)
         trigger_ghost = CronTrigger(day=1, hour=9, minute=5, timezone="Asia/Seoul")
         scheduler.add_job(report_ghost_users, trigger_ghost, id="ghost_check")
-        
+
         scheduler.start()
         print("[System] 👑 Main Worker: 스케줄러 가동됨 (매월 1일 09:00/09:05)")
-        
-    except IOError:
-        # 잠금 획득 실패 = 다른 워커가 이미 스케줄러를 실행 중
-        print("[System] Sub Worker: 스케줄러 이미 실행 중 -> Pass")
-        pass
 
     yield  # 서버 실행 중 (API 요청 수신 가능 상태)
     
@@ -106,6 +105,7 @@ app = FastAPI(title="The Tower Battle Reports API", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(GlobalRateLimitMiddleware)
 
 # CORS 미들웨어 설정 (CORS_ORIGINS 환경변수로 쉼표 구분 오버라이드 지원)
 _default_cors_origins = [

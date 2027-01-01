@@ -5,7 +5,7 @@
 기능: 숫자 단위 변환, 날짜 파싱, 섹션별 데이터 추출 및 표준화
 """
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from datetime import datetime
 from mappings import (
     KEY_MAP,
@@ -21,6 +21,8 @@ from mappings import (
 
 # MySQL Numeric(65, 0) 최대 저장 가능 정수
 MAX_NUMERIC_65 = 10**65 - 1
+_MAX_NUMERIC_65_DEC = Decimal(MAX_NUMERIC_65)
+_MAX_UNCLAMPED_EXP = 200
 
 _UNIT_EXPONENTS = {
     'az': 111, 'ay': 108, 'ax': 105, 'aw': 102, 'av': 99, 'au': 96, 'at': 93, 'as': 90,
@@ -34,18 +36,26 @@ _UNIT_EXPONENTS = {
 _SORTED_SUFFIXES = sorted(_UNIT_EXPONENTS.keys(), key=len, reverse=True)
 
 
-def parse_number(value_str: str):
+def parse_number(value_str: str, clamp: bool = True):
     """
     게임 특유의 숫자 단위(K, M, B, T, ..., az)를 Decimal 기반 정밀 연산으로 정수 변환합니다.
-    - float 정밀도 손실(>2^53) 및 'ax' 단위 손상 버그 방지
-    - MySQL Numeric(65, 0) 상한을 초과하는 값은 안전하게 클램핑
+    - float 정밀도 손실(>2^53), 'ax' 단위 손상, Infinity/극단적 지수 OverflowError 방지
+    - clamp=True(기본): DB Numeric(65, 0) 저장용으로 ±(10^65 - 1) 클램핑
+    - clamp=False: TOP3 대미지 순위 비교 등 ak~az 초대형 수치 비교 시 동률 방지
     """
     if not value_str:
         return 0
     if isinstance(value_str, int):
-        return min(value_str, MAX_NUMERIC_65)
+        if clamp:
+            return min(value_str, MAX_NUMERIC_65) if value_str > 0 else max(value_str, -MAX_NUMERIC_65)
+        return value_str
     if isinstance(value_str, float):
-        return min(int(value_str), MAX_NUMERIC_65)
+        if value_str != value_str or value_str in (float('inf'), float('-inf')):
+            return 0
+        val_int = int(value_str)
+        if clamp:
+            return min(val_int, MAX_NUMERIC_65) if val_int > 0 else max(val_int, -MAX_NUMERIC_65)
+        return val_int
 
     # 대괄호로 둘러싸인 백분율 정보 및 통화 기호 제거 (예: "358.72K [90.6%]" -> "358.72K")
     clean_str = re.sub(r'\[.*?\]', '', str(value_str)).replace('$', '').strip()
@@ -64,10 +74,23 @@ def parse_number(value_str: str):
             break
 
     try:
-        dec_val = Decimal(clean_str.replace(',', '')) * (Decimal(10) ** exp)
-        result = int(dec_val)
-        return min(result, MAX_NUMERIC_65) if result > 0 else max(result, -MAX_NUMERIC_65)
-    except (InvalidOperation, ValueError):
+        base_dec = Decimal(clean_str.replace(',', ''))
+        if not base_dec.is_finite():
+            return 0
+        # 거대 정수 할당 방지를 위해 Decimal 단계에서 지수·상한 선검사
+        dec_val = base_dec.scaleb(exp)
+        if not dec_val.is_finite():
+            return 0
+        if clamp:
+            if dec_val > _MAX_NUMERIC_65_DEC:
+                return MAX_NUMERIC_65
+            if dec_val < -_MAX_NUMERIC_65_DEC:
+                return -MAX_NUMERIC_65
+        elif dec_val.adjusted() > _MAX_UNCLAMPED_EXP:
+            cap = 10**_MAX_UNCLAMPED_EXP
+            return cap if dec_val > 0 else -cap
+        return int(dec_val)
+    except (DecimalException, OverflowError, ValueError):
         return 0
 
 def parse_date(date_str: str) -> datetime:

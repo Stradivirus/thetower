@@ -225,8 +225,8 @@ async def create_battle_record(
             )
             db.add(detail_v2)
 
-        # 기존 기록을 더 낮은 웨이브로 덮어쓴 경우 티어 최고기록 재계산
-        if prev_tier and int(battle_main.wave or 0) < prev_wave:
+        # 기존 기록을 더 낮은 웨이브 또는 다른 티어로 덮어쓴 경우 이전 티어 최고기록 재계산
+        if prev_tier and (int(battle_main.wave or 0) < prev_wave or str(battle_main.tier or "") != prev_tier):
             await db.flush()
             await recalculate_tier_record(db, prev_tier, prev_wave, commit=False)
 

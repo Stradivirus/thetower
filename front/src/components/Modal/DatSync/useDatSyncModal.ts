@@ -36,14 +36,17 @@ export function useDatSyncModal() {
   const { refreshReports } = useReports();
   const { invalidateStatsCache } = useStatsCache();
 
-  const initialCfg = readGdriveConfig();
+  const [initialCfg] = useState(readGdriveConfig);
   const [gdUrl, setGdUrl] = useState<string>(initialCfg.url);
   const [gdKey, setGdKey] = useState<string>(initialCfg.key);
   const [autoEnabled, setAutoEnabled] = useState<boolean>(initialCfg.autoEnabled);
   const [autoInterval, setAutoInterval] = useState<number>(initialCfg.intervalMinutes);
   const [autoTargets, setAutoTargets] = useState<AutoSyncTargets>(initialCfg.targets);
 
-  const isDriveConfigured = Boolean(gdUrl.trim() && gdKey.trim() && isValidGdriveWebAppUrl(gdUrl));
+  // 실제 저장(연동 완료)된 설정 기준으로만 "연동됨" 상태 표시
+  const [isDriveConfigured, setIsDriveConfigured] = useState<boolean>(() =>
+    Boolean(initialCfg.url && initialCfg.key && isValidGdriveWebAppUrl(initialCfg.url))
+  );
   const [showDriveSettings, setShowDriveSettings] = useState<boolean>(
     () => !(initialCfg.url && initialCfg.key && isValidGdriveWebAppUrl(initialCfg.url))
   );
@@ -64,19 +67,25 @@ export function useDatSyncModal() {
 
   const autoFetchedRef = useRef(false);
   const autoPrefsMountedRef = useRef(false);
+  const skipNextAutoPrefsSaveRef = useRef(false);
 
-  // 자동 동기화 옵션 변경만 즉시 저장 (URL/비밀번호는 타이핑 중 저장·자동동기화 발화하지 않음)
+  // 자동 동기화 옵션 변경만 즉시 저장 (URL/비밀번호는 타이핑 중 저장·자동동기화 발화하지 않음, 연동 해제 직후 재저장 방지)
   useEffect(() => {
     if (!autoPrefsMountedRef.current) {
       autoPrefsMountedRef.current = true;
       return;
     }
+    if (skipNextAutoPrefsSaveRef.current) {
+      skipNextAutoPrefsSaveRef.current = false;
+      return;
+    }
+    if (!isDriveConfigured) return;
     saveGdriveConfig({
       autoEnabled,
       intervalMinutes: autoInterval,
       targets: autoTargets,
     });
-  }, [autoEnabled, autoInterval, autoTargets]);
+  }, [autoEnabled, autoInterval, autoTargets, isDriveConfigured]);
 
   useEffect(() => {
     if (autoFetchedRef.current) return;
@@ -186,6 +195,7 @@ export function useDatSyncModal() {
         intervalMinutes: autoInterval,
         targets: autoTargets,
       });
+      setIsDriveConfigured(true);
       const bytes = base64ToBytes(data.base64);
       const sig = `${data.id}|${data.updatedMs}|${data.size}`;
       await processDatBuffer(
@@ -201,8 +211,10 @@ export function useDatSyncModal() {
   };
 
   const handleDisconnectDrive = () => {
+    skipNextAutoPrefsSaveRef.current = true;
     clearGdriveConfig();
     clearCachedDatSave();
+    setIsDriveConfigured(false);
     setGdUrl('');
     setGdKey('');
     setAutoEnabled(false);
@@ -307,6 +319,9 @@ export function useDatSyncModal() {
               dryRunResult: nextDryRun,
               moduleDiffCount: syncModules ? 0 : prev.moduleDiffCount,
               progressDiffCount: syncStones ? 0 : prev.progressDiffCount,
+              progress: syncStones
+                ? { ...prev.progress, consumedPlanCount: 0 }
+                : prev.progress,
             }
           : null
       );

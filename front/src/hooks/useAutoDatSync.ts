@@ -54,6 +54,11 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
   const clearBannerTimerRef = useRef<number | null>(null);
   const progressRef = useRef(progress);
   const modulesRef = useRef(modules);
+  const activeTokenRef = useRef(token);
+
+  useEffect(() => {
+    activeTokenRef.current = token;
+  }, [token]);
 
   useEffect(() => {
     progressRef.current = progress;
@@ -92,6 +97,9 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
     if (!battles && !tiers && !syncMod && !stones) return;
     if (inFlightRef.current) return;
 
+    const runToken = token;
+    const isStaleSession = () => activeTokenRef.current !== runToken;
+
     inFlightRef.current = true;
     lastCheckMsRef.current = Date.now();
     setState((prev) => ({
@@ -106,10 +114,12 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
       });
+      if (isStaleSession()) return;
       if (!metaResp.ok) {
         throw new Error(`드라이브 메타 조회 실패 (HTTP ${metaResp.status})`);
       }
       const meta = await metaResp.json();
+      if (isStaleSession()) return;
       if (!meta || !meta.ok) {
         throw new Error(meta?.error || '드라이브 메타 조회 실패');
       }
@@ -137,15 +147,18 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
       });
+      if (isStaleSession()) return;
       if (!fullResp.ok) {
         throw new Error(`드라이브 파일 다운로드 실패 (HTTP ${fullResp.status})`);
       }
       const full = await fullResp.json();
+      if (isStaleSession()) return;
       if (!full || !full.ok || !full.base64) {
         throw new Error(full?.error || '드라이브 파일 다운로드 실패');
       }
 
       const parsed = await parseDatBytes(base64ToBytes(full.base64));
+      if (isStaleSession()) return;
       setCachedDatSave(`${full.name || 'playerInfo.dat'} (Google Drive)`, parsed);
       const updatedParts: string[] = [];
       let changedAny = false;
@@ -158,6 +171,7 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
           highest_waves: highestWaves,
           dry_run: false,
         });
+        if (isStaleSession()) return;
         if (battles && res.inserted_count > 0) {
           updatedParts.push(`전투 +${res.inserted_count}건`);
           changedAny = true;
@@ -176,6 +190,7 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
             inventory_json: mappedMod.inventory_json,
             equipped_json: mappedMod.equipped_json,
           });
+          if (isStaleSession()) return;
           updatedParts.push(`모듈 ${modDiff}건`);
           changedAny = true;
         }
@@ -186,11 +201,13 @@ export function useAutoDatSync(token: string | null): AutoSyncState {
         const progDiff = countProgressDiffs(progressRef.current, mappedProg.progress_json);
         if (progDiff > 0) {
           await saveProgress(mappedProg.progress_json);
+          if (isStaleSession()) return;
           updatedParts.push(`스톤 ${progDiff}건`);
           changedAny = true;
         }
       }
 
+      if (isStaleSession()) return;
       setLastDriveSig(`${full.id}|${full.updatedMs}|${full.size}`);
 
       if (changedAny) {

@@ -24,9 +24,20 @@ export function ReportProvider({ children, token, isGuest = false }: { children:
   const [reports, setReports] = useState<BattleMain[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const hasLoadedAllRef = useRef(false);
+  const wantsAllRef = useRef(false);
   const requestIdRef = useRef(0);
 
   const canFetch = !!token || isGuest;
+  const authKey = `${token || ''}_${isGuest}`;
+  const prevAuthKeyRef = useRef(authKey);
+
+  // 인증/게스트 전환 시 자식 useEffect(ensureAllReportsLoaded)보다 먼저 동기 초기화
+  if (prevAuthKeyRef.current !== authKey) {
+    prevAuthKeyRef.current = authKey;
+    hasLoadedAllRef.current = false;
+    wantsAllRef.current = false;
+    requestIdRef.current += 1;
+  }
 
   /**
    * 초기 로드 시에는 최근 7일 기록만 가볍게 불러오고,
@@ -38,6 +49,7 @@ export function ReportProvider({ children, token, isGuest = false }: { children:
     if (!canFetch) {
       setReports([]);
       hasLoadedAllRef.current = false;
+      wantsAllRef.current = false;
       setIsLoading(false);
       return;
     }
@@ -59,9 +71,11 @@ export function ReportProvider({ children, token, isGuest = false }: { children:
 
   /**
    * 기록실(HistoryPage) 진입 시 전체 기록이 아직 로드되지 않았다면 전체 목록을 불러옵니다.
+   * authKey를 deps에 포함해 /history에서 게스트->로그인 전환 시에도 새 계정의 전체 기록을 재로드합니다.
    */
   const ensureAllReportsLoaded = useCallback(async () => {
     if (!canFetch || hasLoadedAllRef.current) return;
+    wantsAllRef.current = true;
     const reqId = ++requestIdRef.current;
     setIsLoading(true);
     try {
@@ -78,13 +92,14 @@ export function ReportProvider({ children, token, isGuest = false }: { children:
         setIsLoading(false);
       }
     }
-  }, [canFetch]);
+  }, [canFetch, authKey]);
 
-  // 토큰 또는 둘러보기 상태 변경 시 초기화 후 최근 기록 로드
+  // 토큰 또는 둘러보기 상태 변경 시 최근 기록 로드 (단, /history에서 이미 전체 로드를 요청했으면 덮어쓰지 않음)
   useEffect(() => {
-    hasLoadedAllRef.current = false;
     if (canFetch) {
-      void refreshReports();
+      if (!wantsAllRef.current) {
+        void refreshReports();
+      }
     } else {
       requestIdRef.current += 1;
       setReports([]);
@@ -93,7 +108,7 @@ export function ReportProvider({ children, token, isGuest = false }: { children:
     return () => {
       requestIdRef.current += 1;
     };
-  }, [canFetch, token, isGuest, refreshReports]);
+  }, [canFetch, authKey, refreshReports]);
 
   /**
    * 새로운 리포트를 상태에 추가 (동일 battle_date 존재 시 덮어쓰기 후 최신순 정렬)

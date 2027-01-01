@@ -40,6 +40,7 @@ const TierRecordWidget: React.FC<TierRecordWidgetProps> = ({ onOpenReport, onOpe
   const navigate = useNavigate();
   const [records, setRecords] = useState<TierRecord[]>([]);
   const {
+    cacheVersion,
     getGlobalMaxWavesCached,
     getWeeklyStatsCached,
     getWeeklyTrendsCached,
@@ -64,11 +65,23 @@ const TierRecordWidget: React.FC<TierRecordWidgetProps> = ({ onOpenReport, onOpe
   const canView = isLoggedIn || isGuest;
 
   useEffect(() => {
+    const savedVisible = localStorage.getItem(STORAGE_KEY_VISIBLE);
+    const savedMinTier = localStorage.getItem(STORAGE_KEY_MIN_TIER);
+    const savedMaxTier = localStorage.getItem(STORAGE_KEY_MAX_TIER);
+
+    if (savedVisible !== null) setIsVisible(savedVisible === 'true');
+    if (savedMinTier !== null) setMinTier(parseInt(savedMinTier, 10));
+    if (savedMaxTier !== null) setMaxTier(parseInt(savedMaxTier, 10));
+  }, []);
+
+  useEffect(() => {
     if (!canView) return;
+    let cancelled = false;
 
     const loadData = async () => {
       try {
         const data = await getGlobalMaxWavesCached();
+        if (cancelled) return;
         setRecords(Array.isArray(data) ? data : []);
 
         const [dailyRes, weeklyRes, monthlyRes] = await Promise.all([
@@ -76,6 +89,7 @@ const TierRecordWidget: React.FC<TierRecordWidgetProps> = ({ onOpenReport, onOpe
           getWeeklyTrendsCached(),
           getMonthlyTrendsCached(),
         ]);
+        if (cancelled) return;
 
         const dailyData = dailyRes.daily_stats || [];
         const dailyAvg = dailyData.length > 0
@@ -95,20 +109,18 @@ const TierRecordWidget: React.FC<TierRecordWidgetProps> = ({ onOpenReport, onOpe
 
         setAvgStats({ daily: dailyAvg, weekly: weeklyAvg, monthly: monthlyAvg });
       } catch (error) {
-        console.error('데이터를 불러오는데 실패했습니다:', error);
-        setRecords([]);
+        if (!cancelled) {
+          console.error('데이터를 불러오는데 실패했습니다:', error);
+          setRecords([]);
+        }
       }
     };
-    loadData();
+    void loadData();
 
-    const savedVisible = localStorage.getItem(STORAGE_KEY_VISIBLE);
-    const savedMinTier = localStorage.getItem(STORAGE_KEY_MIN_TIER);
-    const savedMaxTier = localStorage.getItem(STORAGE_KEY_MAX_TIER);
-
-    if (savedVisible !== null) setIsVisible(savedVisible === 'true');
-    if (savedMinTier !== null) setMinTier(parseInt(savedMinTier, 10));
-    if (savedMaxTier !== null) setMaxTier(parseInt(savedMaxTier, 10));
-  }, [canView, isLoggedIn, isGuest, getGlobalMaxWavesCached, getWeeklyStatsCached, getWeeklyTrendsCached, getMonthlyTrendsCached]);
+    return () => {
+      cancelled = true;
+    };
+  }, [canView, cacheVersion, getGlobalMaxWavesCached, getWeeklyStatsCached, getWeeklyTrendsCached, getMonthlyTrendsCached]);
 
   const toggleVisibility = () => {
     const newState = !isVisible;

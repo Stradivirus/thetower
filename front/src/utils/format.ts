@@ -27,6 +27,9 @@ export const formatNumber = (num: number): string => {
   const abs = Math.abs(num);
 
   if (abs < 1000) {
+    if (!Number.isInteger(abs) && Number(abs.toFixed(2)) >= 1000) {
+      return `${sign}1.00K`;
+    }
     return sign + (Number.isInteger(abs) ? abs.toString() : abs.toFixed(2));
   }
 

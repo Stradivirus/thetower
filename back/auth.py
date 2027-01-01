@@ -12,6 +12,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 from dotenv import load_dotenv
 
 import crud
@@ -115,7 +116,7 @@ async def get_current_user(
         res_touch = await db.execute(stmt_touch)
         if res_touch.rowcount and res_touch.rowcount > 0:
             await db.commit()
-            user.last_login = now
+            set_committed_value(user, "last_login", now)
 
     return user
 

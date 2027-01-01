@@ -10,6 +10,9 @@ towerreport.o-r.kr, origin.towerreport.o-r.kr {
     }
 
     handle /api/* {
+        request_body {
+            max_size 5MB
+        }
         reverse_proxy backend:8000
     }
 
